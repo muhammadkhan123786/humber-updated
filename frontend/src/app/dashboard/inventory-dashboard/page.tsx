@@ -1,6 +1,5 @@
+import InventoryDashboard from "./components/InventoryDashboard";
 
-export default function Inventory(){
-    return (
-        <h1>I am inventory.</h1>
-    )
+export default function InventoryPage() {
+  return <InventoryDashboard />;
 }

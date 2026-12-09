@@ -1,16 +1,17 @@
-import { motion } from 'framer-motion';
-import { Search, Filter, Table, Grid3x3 } from 'lucide-react';
-import { Button } from '@/components/form/CustomButton';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/form/Select';
-import { SALES_SOURCES } from '../../constants/salesConstants';
+"use client";
+
+import { Search, Download, Plus } from "lucide-react";
+import { SALES_SOURCES } from "../../constants/salesConstants";
 
 interface FiltersProps {
   searchTerm: string;
   onSearchChange: (value: string) => void;
   selectedSource: string;
   onSourceChange: (value: string) => void;
-  viewMode: 'table' | 'grid';
-  onViewModeChange: (mode: 'table' | 'grid') => void;
+  selectedStatus: string;
+  onStatusChange: (value: string) => void;
+  onCreateOrder?: () => void;
+  onExport?: () => void;
 }
 
 export const Filters = ({
@@ -18,63 +19,79 @@ export const Filters = ({
   onSearchChange,
   selectedSource,
   onSourceChange,
-  viewMode,
-  onViewModeChange
+  selectedStatus,
+  onStatusChange,
+  onCreateOrder,
+  onExport,
 }: FiltersProps) => {
   return (
-    <motion.div
-      initial={{ opacity: 0, y: -20 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ delay: 0.1 }}
-      className="bg-white rounded-xl shadow-lg p-6 border border-indigo-100"
-    >
-      <div className="flex flex-col lg:flex-row gap-4">
-        <div className="flex-1 relative">
-          <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-5 w-5 text-gray-400" />
+    <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+      <div className="flex min-w-0 flex-1 flex-col gap-3 sm:flex-row sm:items-center">
+        <div className="relative min-w-0 flex-1">
+          <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
           <input
             type="text"
-            placeholder="Search by order number, customer name, or email..."
+            placeholder="Search by order #, customer..."
             value={searchTerm}
             onChange={(e) => onSearchChange(e.target.value)}
-            className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+            className="h-10 w-full rounded-xl border border-[#E9E4F7] bg-white py-2 pr-3 pl-9 text-sm text-slate-800 outline-none placeholder:text-slate-400 focus:border-[#7C3AED] focus:ring-2 focus:ring-[#7C3AED]/20"
           />
         </div>
 
-        <Select value={selectedSource} onValueChange={onSourceChange}>
-          <SelectTrigger className="w-full lg:w-48">
-            <Filter className="h-4 w-4 mr-2" />
-            <SelectValue placeholder="Filter by source" />
-          </SelectTrigger>
-          <SelectContent>
-            {SALES_SOURCES.map((source) => (
-              <SelectItem key={source.value} value={source.value}>
-                {source.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <select
+          defaultValue="7"
+          className="h-10 rounded-xl border border-[#E9E4F7] bg-white px-3 text-sm text-slate-700 outline-none focus:border-[#7C3AED] focus:ring-2 focus:ring-[#7C3AED]/20"
+        >
+          <option value="7">Last 7 Days</option>
+          <option value="14">Last 14 Days</option>
+          <option value="30">Last 30 Days</option>
+        </select>
 
-        <div className="flex gap-2 bg-gray-100 p-1 rounded-lg">
-          <Button
-            variant={viewMode === 'table' ? 'default' : 'ghost'}
-            size="sm"
-            onClick={() => onViewModeChange('table')}
-            className="gap-2"
-          >
-            <Table className="h-4 w-4" />
-            Table
-          </Button>
-          <Button
-            variant={viewMode === 'grid' ? 'default' : 'ghost'}
-            size="sm"
-            onClick={() => onViewModeChange('grid')}
-            className="gap-2"
-          >
-            <Grid3x3 className="h-4 w-4" />
-            Grid
-          </Button>
-        </div>
+        <select
+          value={selectedSource}
+          onChange={(e) => onSourceChange(e.target.value)}
+          className="h-10 rounded-xl border border-[#E9E4F7] bg-white px-3 text-sm text-slate-700 outline-none focus:border-[#7C3AED] focus:ring-2 focus:ring-[#7C3AED]/20"
+        >
+          {SALES_SOURCES.map((source) => (
+            <option key={source.value} value={source.value}>
+              {source.label}
+            </option>
+          ))}
+        </select>
+
+        <select
+          value={selectedStatus}
+          onChange={(e) => onStatusChange(e.target.value)}
+          className="h-10 rounded-xl border border-[#E9E4F7] bg-white px-3 text-sm text-slate-700 outline-none focus:border-[#7C3AED] focus:ring-2 focus:ring-[#7C3AED]/20"
+        >
+          <option value="all">All Statuses</option>
+          <option value="Pending">Pending</option>
+          <option value="Processing">Processing</option>
+          <option value="Packed">Packed</option>
+          <option value="Shipped">Shipped</option>
+          <option value="Delivered">Delivered</option>
+          <option value="Returned">Returned</option>
+        </select>
       </div>
-    </motion.div>
+
+      <div className="flex shrink-0 items-center gap-2">
+        <button
+          type="button"
+          onClick={onExport}
+          className="inline-flex h-10 items-center gap-2 rounded-xl border border-[#E9E4F7] bg-white px-3.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+        >
+          <Download className="h-4 w-4" />
+          Export
+        </button>
+        <button
+          type="button"
+          onClick={onCreateOrder}
+          className="inline-flex h-10 items-center gap-2 rounded-xl bg-linear-to-r from-[#7C3AED] to-[#5B21B6] px-3.5 text-sm font-semibold text-white shadow-md shadow-[#7C3AED]/25 hover:opacity-95"
+        >
+          <Plus className="h-4 w-4" />
+          Create Order
+        </button>
+      </div>
+    </div>
   );
 };

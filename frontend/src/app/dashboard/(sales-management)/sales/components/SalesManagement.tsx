@@ -1,35 +1,98 @@
-"use client"
-import { useState } from 'react';
-import { toast } from 'sonner';
-import { Header } from './Sales/Header';
-import { Filters } from './Sales/Filters';
-import { OrderTable } from './Sales/OrderTable';
-import { OrderCard } from './Sales/OrderCard';
-import { EditOrderDialog } from './Sales/EditOrderDialog';
-import { AssignDriverDialog } from './Sales/AssignDriverDialog';
-import CourierLabelDialog from './Sales/CourierLabelDialog';
-import { Order, OrderStatus } from '../types/sales';
-import { mockOrders } from '../constants/salesConstants';
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { toast } from "sonner";
+import { Header } from "./Sales/Header";
+import { Filters } from "./Sales/Filters";
+import { OrderTable } from "./Sales/OrderTable";
+import { EditOrderDialog } from "./Sales/EditOrderDialog";
+import { AssignDriverDialog } from "./Sales/AssignDriverDialog";
+import CourierLabelDialog from "./Sales/CourierLabelDialog";
+import { SalesKpiCards } from "./Sales/SalesKpiCards";
+import { AiSalesChart } from "./Sales/AiSalesChart";
+import { ChannelPerformance } from "./Sales/ChannelPerformance";
+import { SalesSideWidgets } from "./Sales/SalesSideWidgets";
+import { Order, OrderStatus, SalesSummary } from "../types/sales";
+import { orderService } from "../services/orderService";
+import Pagination from "@/components/ui/Pagination";
+
+const PAGE_SIZE = 10;
 
 export default function SalesManagement() {
-  const [viewMode, setViewMode] = useState<'table' | 'grid'>('table');
-  const [selectedSource, setSelectedSource] = useState('all');
-  const [searchTerm, setSearchTerm] = useState('');
+  const [selectedSource, setSelectedSource] = useState("all");
+  const [selectedStatus, setSelectedStatus] = useState("all");
+  const [searchTerm, setSearchTerm] = useState("");
+  const [currentPage, setCurrentPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
   const [showLabelDialog, setShowLabelDialog] = useState(false);
   const [showDriverDialog, setShowDriverDialog] = useState(false);
   const [showEditDialog, setShowEditDialog] = useState(false);
-const [selectedDriverId, setSelectedDriverId] = useState('');
-  const [orders, setOrders] = useState<Order[]>(mockOrders);
+  const [selectedDriverId, setSelectedDriverId] = useState("");
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [totalOrders, setTotalOrders] = useState(0);
+  const [summary, setSummary] = useState<SalesSummary | null>(null);
+  const [loading, setLoading] = useState(true);
 
-  const filteredOrders = orders.filter(order => {
-    const matchesSource = selectedSource === 'all' || order.source === selectedSource;
-    const matchesSearch = 
-      order.orderNumber.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      order.customerName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      order.customerEmail.toLowerCase().includes(searchTerm.toLowerCase());
-    return matchesSource && matchesSearch;
-  });
+  const fetchSummary = useCallback(async () => {
+    try {
+      const summaryData = await orderService.getSummary();
+      setSummary(summaryData);
+    } catch (error) {
+      console.error(error);
+    }
+  }, []);
+
+  const fetchOrders = useCallback(async () => {
+    try {
+      setLoading(true);
+      const ordersData = await orderService.getOrders({
+        source: selectedSource,
+        status: selectedStatus,
+        search: searchTerm,
+        page: currentPage,
+        limit: PAGE_SIZE,
+      });
+      setOrders(ordersData.data);
+      setTotalOrders(ordersData.total);
+      setTotalPages(ordersData.totalPages || 1);
+    } catch (error) {
+      console.error(error);
+      toast.error("Failed to load sales management data");
+    } finally {
+      setLoading(false);
+    }
+  }, [selectedSource, selectedStatus, searchTerm, currentPage]);
+
+  useEffect(() => {
+    fetchSummary();
+  }, [fetchSummary]);
+
+  useEffect(() => {
+    const t = setTimeout(() => {
+      fetchOrders();
+    }, 250);
+    return () => clearTimeout(t);
+  }, [fetchOrders]);
+
+  const handleSourceChange = (value: string) => {
+    setSelectedSource(value);
+    setCurrentPage(1);
+  };
+
+  const handleStatusChange = (value: string) => {
+    setSelectedStatus(value);
+    setCurrentPage(1);
+  };
+
+  const handleSearchChange = (value: string) => {
+    setSearchTerm(value);
+    setCurrentPage(1);
+  };
+
+  const refreshAll = async () => {
+    await Promise.all([fetchSummary(), fetchOrders()]);
+  };
 
   const handleGenerateLabel = (order: Order) => {
     setSelectedOrder(order);
@@ -46,85 +109,127 @@ const [selectedDriverId, setSelectedDriverId] = useState('');
     setShowEditDialog(true);
   };
 
-  const handleAssignDriverConfirm = () => {
-    if (selectedOrder && selectedDriverId) {
-      const updatedOrders = orders.map(order => {
-        if (order.id === selectedOrder.id) {
-          return {
-            ...order,
-            driver: selectedDriverId,
-            trackingNumber: `TRK-2026-${String(Math.floor(Math.random() * 1000)).padStart(3, '0')}`
-          };
-        }
-        return order;
+  const handleAssignDriverConfirm = async () => {
+    if (!selectedOrder || !selectedDriverId) return;
+    try {
+      await orderService.updateOrder(selectedOrder.id, {
+        driver: selectedDriverId,
+        trackingNumber: `TRK-${Date.now()}`,
       });
-      setOrders(updatedOrders);
-      toast.success(`Driver ${selectedDriverId} assigned to order ${selectedOrder.orderNumber}`);
+      toast.success(`Driver assigned to ${selectedOrder.orderNumber}`);
       setShowDriverDialog(false);
       setSelectedOrder(null);
-      setSelectedDriverId('');
+      setSelectedDriverId("");
+      refreshAll();
+    } catch {
+      toast.error("Failed to assign driver");
     }
   };
 
-  const handleEditOrderSave = (orderId: string, status: OrderStatus, driver: string, items: any[]) => {
-    const newTotal = items.reduce((sum, item) => sum + (item.price * item.quantity), 0);
-    
-    const updatedOrders = orders.map(order => {
-      if (order.id === orderId) {
-        return {
-          ...order,
-          status,
-          driver,
-          items,
-          totalAmount: newTotal
-        };
-      }
-      return order;
-    });
-    setOrders(updatedOrders);
-    toast.success(`Order updated successfully!`);
-    setShowEditDialog(false);
-    setSelectedOrder(null);
+  const handleEditOrderSave = async (
+    orderId: string,
+    status: OrderStatus,
+    driver: string,
+    items: any[],
+  ) => {
+    try {
+      const fulfillmentStatus = (status.charAt(0).toUpperCase() +
+        status.slice(1)) as any;
+      await orderService.updateOrder(orderId, {
+        fulfillmentStatus,
+        driver,
+        items,
+      });
+      toast.success("Order updated successfully!");
+      setShowEditDialog(false);
+      setSelectedOrder(null);
+      refreshAll();
+    } catch {
+      toast.error("Failed to update order");
+    }
   };
 
-  return (
-    <div className="space-y-6">
-      <Header orders={orders} />
-      
-      <Filters
-        searchTerm={searchTerm}
-        onSearchChange={setSearchTerm}
-        selectedSource={selectedSource}
-        onSourceChange={setSelectedSource}
-        viewMode={viewMode}
-        onViewModeChange={setViewMode}
-      />
+  const showingFrom =
+    totalOrders === 0 ? 0 : (currentPage - 1) * PAGE_SIZE + 1;
+  const showingTo = Math.min(currentPage * PAGE_SIZE, totalOrders);
 
-      <div className="text-sm text-gray-600">
-        Showing {filteredOrders.length} of {mockOrders.length} orders
+  return (
+    <div className="space-y-5 rounded-2xl bg-[#F8F5FF]/60 p-1">
+      <Header />
+
+      <SalesKpiCards kpis={summary?.kpis} loading={loading && !summary} />
+
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
+        <div className="xl:col-span-8">
+          <AiSalesChart
+            series={summary?.chartSeries}
+            insights={summary?.insights}
+            loading={loading && !summary}
+          />
+        </div>
+        <div className="xl:col-span-4">
+          <ChannelPerformance
+            channels={summary?.channelPerformance}
+            loading={loading && !summary}
+          />
+        </div>
       </div>
 
-      {viewMode === 'table' ? (
-        <OrderTable
-          orders={filteredOrders}
-          onGenerateLabel={handleGenerateLabel}
-          onAssignDriver={handleAssignDriver}
-          onEditOrder={handleEditOrder}
-        />
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {filteredOrders.map((order, index) => (
-            <OrderCard
-              key={order.id}
-              order={order}
-              index={index}
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
+        <div className="xl:col-span-9">
+          <div className="rounded-2xl border border-[#E9E4F7] bg-white p-4 shadow-[0_8px_24px_rgba(91,33,182,0.06)] md:p-5">
+            <div className="mb-4">
+              <h2 className="text-lg font-extrabold tracking-tight text-[#6D28D9]">
+                Orders
+              </h2>
+              <p className="text-xs font-medium text-slate-500">
+                Showing {showingFrom}-{showingTo} of {totalOrders} orders
+              </p>
+            </div>
+
+            <div className="mb-4">
+              <Filters
+                searchTerm={searchTerm}
+                onSearchChange={handleSearchChange}
+                selectedSource={selectedSource}
+                onSourceChange={handleSourceChange}
+                selectedStatus={selectedStatus}
+                onStatusChange={handleStatusChange}
+                onCreateOrder={() =>
+                  toast.message("Create order uses Register flow / API next")
+                }
+                onExport={() =>
+                  toast.message("Export uses current filtered list")
+                }
+              />
+            </div>
+
+            <OrderTable
+              orders={orders}
+              embedded
               onGenerateLabel={handleGenerateLabel}
               onAssignDriver={handleAssignDriver}
               onEditOrder={handleEditOrder}
             />
-          ))}
+
+            {totalPages > 1 ? (
+              <Pagination
+                currentPage={currentPage}
+                totalPages={totalPages}
+                onPageChange={setCurrentPage}
+                variant="purple"
+              />
+            ) : null}
+          </div>
         </div>
-      )}
+
+        <div className="xl:col-span-3">
+          <SalesSideWidgets
+            alerts={summary?.inventoryAlerts}
+            recommendations={summary?.recommendations}
+          />
+        </div>
+      </div>
 
       {selectedOrder && (
         <CourierLabelDialog
@@ -140,7 +245,11 @@ const [selectedDriverId, setSelectedDriverId] = useState('');
               name: selectedOrder.customerName,
               email: selectedOrder.customerEmail,
               phone: selectedOrder.customerPhone,
-              address: selectedOrder.shippingAddress.line1 + (selectedOrder.shippingAddress.line2 ? ', ' + selectedOrder.shippingAddress.line2 : ''),
+              address:
+                selectedOrder.shippingAddress.line1 +
+                (selectedOrder.shippingAddress.line2
+                  ? `, ${selectedOrder.shippingAddress.line2}`
+                  : ""),
               city: selectedOrder.shippingAddress.city,
               postcode: selectedOrder.shippingAddress.postcode,
             },
@@ -150,14 +259,14 @@ const [selectedDriverId, setSelectedDriverId] = useState('');
         />
       )}
 
-     <AssignDriverDialog
-  open={showDriverDialog}
-  onClose={() => setShowDriverDialog(false)}
-  order={selectedOrder}
-  selectedDriverId={selectedDriverId}
-  onDriverSelect={setSelectedDriverId}
-  onAssign={handleAssignDriverConfirm}
-/>
+      <AssignDriverDialog
+        open={showDriverDialog}
+        onClose={() => setShowDriverDialog(false)}
+        order={selectedOrder}
+        selectedDriverId={selectedDriverId}
+        onDriverSelect={setSelectedDriverId}
+        onAssign={handleAssignDriverConfirm}
+      />
 
       <EditOrderDialog
         open={showEditDialog}

@@ -247,6 +247,13 @@ export const navigation: INavBarLinkSharedInterface[] = [
     subItems: [
       {
         _id: nanoid(),
+        label: "Inventory Dashboard",
+        href: "/dashboard/inventory-dashboard",
+        icon: LayoutDashboard,
+        roleId: [1],
+      },
+      {
+        _id: nanoid(),
         label: "Product Catalog",
         href: "/dashboard/inventory-dashboard/product-catalog",
         icon: ListTree,

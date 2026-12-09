@@ -22,7 +22,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" suppressHydrationWarning>
-      <body className={`bg-[#B4B4B4]`}>
+      <body className="bg-[#B4B4B4]" suppressHydrationWarning>
         <QueryProvider>
           <Toaster position="top-right" reverseOrder={false} />
           <ModalProvider>
@@ -31,7 +31,6 @@ export default function RootLayout({
               <ThemeProvider>{children}</ThemeProvider>
             </Theme>
           </ModalProvider>
-
         </QueryProvider>
       </body>
     </html>

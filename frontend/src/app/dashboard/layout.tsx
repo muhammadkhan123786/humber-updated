@@ -4,11 +4,17 @@ import { useState, useMemo, useEffect } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
-import { ChevronDown, ChevronRight, Menu, Zap, LogOut, X } from "lucide-react";
+import {
+  ChevronRight,
+  Menu,
+  Zap,
+  LogOut,
+  X,
+  Search,
+} from "lucide-react";
 import { getRoleBaseNavBarLinks } from "@/lib/UtilsFns";
 import { Button } from "@/components/form/CustomButton";
 import { useCurrencyStore } from "@/stores/currency.store";
-
 
 interface NavItem {
   _id: string;
@@ -24,16 +30,43 @@ interface LayoutProps {
   onLogout?: () => void;
 }
 
+function isPathActive(pathname: string, href: string) {
+  if (!href || href === "#") return false;
+  if (pathname === href) return true;
+  return href !== "/" && pathname.startsWith(`${href}/`);
+}
+
+function filterNavItems(items: NavItem[], query: string): NavItem[] {
+  const q = query.trim().toLowerCase();
+  if (!q) return items;
+
+  return items
+    .map((item) => {
+      const labelMatch = item.label.toLowerCase().includes(q);
+      const filteredSubs =
+        item.subItems?.filter((sub) =>
+          sub.label.toLowerCase().includes(q),
+        ) ?? [];
+
+      if (labelMatch) return item;
+      if (filteredSubs.length) return { ...item, subItems: filteredSubs };
+      return null;
+    })
+    .filter(Boolean) as NavItem[];
+}
+
 export default function Layout({ children, onLogout }: LayoutProps) {
   const pathname = usePathname();
   const router = useRouter();
 
-  // ALL STATE HOOKS MUST BE AT THE TOP
   const [roleId, setRoleId] = useState<number | null>(null);
   const [today, setToday] = useState("");
+  const [userLabel, setUserLabel] = useState("Admin");
+  const [userEmail, setUserEmail] = useState("");
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [isCheckingAuth, setIsCheckingAuth] = useState(true);
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [menuSearch, setMenuSearch] = useState("");
   const [expandedMenus, setExpandedMenus] = useState<Record<string, boolean>>(
     {},
   );
@@ -42,49 +75,80 @@ export default function Layout({ children, onLogout }: LayoutProps) {
 
   useEffect(() => {
     fetchCurrency();
-  }, []);
-  // Check authentication on mount
+  }, [fetchCurrency]);
+
   useEffect(() => {
-    const checkAuth = () => {
-      const token = localStorage.getItem("token");
+    const token = localStorage.getItem("token");
+    if (!token) {
+      router.push("/auth/signIn");
+      return;
+    }
+    setIsAuthenticated(true);
+    setIsCheckingAuth(false);
 
-      if (!token) {
-        // No token found, redirect to sign-in
-        router.push("/auth/signIn");
-        return;
+    try {
+      const raw = localStorage.getItem("user");
+      if (raw) {
+        const user = JSON.parse(raw);
+        setUserLabel(user.fullName || user.email || "Admin");
+        setUserEmail(user.email || "");
       }
-
-      // Token exists, user is authenticated
-      setIsAuthenticated(true);
-      setIsCheckingAuth(false);
-    };
-
-    checkAuth();
+    } catch {
+      /* ignore */
+    }
   }, [router]);
 
   useEffect(() => {
-    if (isAuthenticated) {
-      const storedRoleId = localStorage.getItem("roleId");
-      if (storedRoleId) {
-        setRoleId(Number(storedRoleId));
-      }
-    }
+    if (!isAuthenticated) return;
+    const storedRoleId = localStorage.getItem("roleId");
+    if (storedRoleId) setRoleId(Number(storedRoleId));
   }, [isAuthenticated]);
 
   useEffect(() => {
-    setToday(new Date().toDateString());
+    setToday(
+      new Intl.DateTimeFormat("en-GB", {
+        weekday: "long",
+        month: "long",
+        day: "numeric",
+        year: "numeric",
+      }).format(new Date()),
+    );
   }, []);
 
-  console.log(today);
   const navBarLinks = useMemo<NavItem[]>(() => {
     if (!roleId) return [];
     return getRoleBaseNavBarLinks(roleId);
   }, [roleId]);
 
+  const filteredLinks = useMemo(
+    () => filterNavItems(navBarLinks, menuSearch),
+    [navBarLinks, menuSearch],
+  );
+
+  const isMenuSearching = menuSearch.trim().length > 0;
+
+  useEffect(() => {
+    if (!navBarLinks.length) return;
+    setExpandedMenus((prev) => {
+      const next = { ...prev };
+      navBarLinks.forEach((item) => {
+        const routeActive = item.subItems?.some(
+          (sub) => isPathActive(pathname, sub.href) || pathname === sub.href,
+        );
+        if (routeActive) next[item._id] = true;
+      });
+      if (isMenuSearching) {
+        filteredLinks.forEach((item) => {
+          if (item.subItems?.length) next[item._id] = true;
+        });
+      }
+      return next;
+    });
+  }, [pathname, navBarLinks, isMenuSearching, filteredLinks]);
+
   const handleLogout = () => {
-    if (onLogout) {
-      onLogout();
-    } else {
+    if (onLogout) onLogout();
+    else {
       localStorage.clear();
       router.push("/auth/signIn");
     }
@@ -94,248 +158,281 @@ export default function Layout({ children, onLogout }: LayoutProps) {
     setExpandedMenus((prev) => ({ ...prev, [id]: !prev[id] }));
   };
 
-  // Show loading while checking authentication (AFTER all hooks)
   if (isCheckingAuth || !isAuthenticated) {
     return (
-      <div className="flex items-center justify-center min-h-screen bg-gray-50">
+      <div className="flex min-h-screen items-center justify-center bg-slate-100">
         <div className="text-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-indigo-600 mx-auto"></div>
-          <p className="mt-4 text-gray-600">Loading...</p>
+          <div className="mx-auto h-11 w-11 animate-spin rounded-full border-2 border-slate-200 border-t-[#4F39F6]" />
+          <p className="mt-4 text-sm text-slate-500">Loading workspace...</p>
         </div>
       </div>
     );
   }
 
-  const renderNavItem = (
-    item: NavItem,
-    index?: string,
-    isMobile: boolean = false,
-  ) => {
+  const renderLeaf = (item: NavItem, isMobile: boolean) => {
     const Icon = item.icon;
-    const isActive = pathname === item.href;
-    const hasSubItems = item.subItems && item.subItems.length > 0;
-    const isExpanded = expandedMenus[item._id];
-    const hasActiveSubItem = item.subItems?.some(
-      (sub) => pathname === sub.href,
+    const active = isPathActive(pathname, item.href) || pathname === item.href;
+
+    return (
+      <Link
+        key={item._id}
+        href={item.href}
+        title={item.label}
+        onClick={() => isMobile && setSidebarOpen(false)}
+        className={[
+          "group relative flex items-center gap-3 rounded-xl px-2.5 py-2.5 text-sm transition-all duration-200",
+          active
+            ? "bg-linear-to-r from-[#4F39F6] to-[#9810FA] text-white shadow-md shadow-[#4F39F6]/25"
+            : "text-slate-600 hover:bg-slate-100/90 hover:text-slate-900",
+        ].join(" ")}
+      >
+        {active ? (
+          <span
+            className="absolute top-1/2 left-0 h-6 w-1 -translate-y-1/2 rounded-r-full bg-white/90"
+            aria-hidden
+          />
+        ) : null}
+        <span
+          className={[
+            "relative z-10 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors",
+            active
+              ? "bg-white/20 text-white"
+              : "bg-slate-100 text-slate-500 group-hover:bg-white group-hover:text-[#4F39F6] group-hover:shadow-sm",
+          ].join(" ")}
+        >
+          {Icon ? <Icon className="h-4 w-4" /> : null}
+        </span>
+        <span
+          className={[
+            "relative z-10 min-w-0 flex-1 leading-snug",
+            active ? "font-semibold" : "font-medium",
+          ].join(" ")}
+        >
+          {item.label}
+        </span>
+      </Link>
+    );
+  };
+
+  const renderNavItem = (item: NavItem, isMobile = false) => {
+    const Icon = item.icon;
+    const hasSubItems = Boolean(item.subItems?.length);
+    const isOpen = Boolean(expandedMenus[item._id]);
+    const sectionActive = item.subItems?.some(
+      (sub) => isPathActive(pathname, sub.href) || pathname === sub.href,
     );
 
-    if (hasSubItems) {
+    if (!hasSubItems) {
       return (
-        <div key={item._id} className="w-full">
-          <motion.div
-            initial={isMobile ? { opacity: 0, x: -20 } : undefined}
-            animate={isMobile ? { opacity: 1, x: 0 } : undefined}
-            transition={{ delay: 5 * 0.05 }}
-          >
-            <button
-              onClick={() => toggleMenu(item._id)}
-              className={`w-full group flex items-center justify-between gap-3 px-3 py-2.5 rounded-lg transition-all duration-200 ${
-                isActive || hasActiveSubItem
-                  ? "bg-white text-indigo-600 shadow-lg shadow-white/20"
-                  : "text-white/90 hover:bg-white/10 hover:text-white hover:translate-x-1"
-              }`}
-            >
-              <div className="flex items-center gap-3">
-                {Icon && <Icon className="h-5 w-5" />}
-                <span className="font-medium">{item.label}</span>
-              </div>
-              {isExpanded ? (
-                <ChevronDown className="h-4 w-4" />
-              ) : (
-                <ChevronRight className="h-4 w-4" />
-              )}
-            </button>
-          </motion.div>
-
-          <AnimatePresence>
-            {isExpanded && (
-              <motion.div
-                initial={{ height: 0, opacity: 0 }}
-                animate={{ height: "auto", opacity: 1 }}
-                exit={{ height: 0, opacity: 0 }}
-                className="overflow-hidden ml-4 mt-1 space-y-1"
-              >
-                {item.subItems?.map((subItem) => {
-                  const SubIcon = subItem.icon;
-                  const isSubActive = pathname === subItem.href;
-                  return (
-                    <Link
-                      key={subItem._id}
-                      href={subItem.href}
-                      onClick={() => isMobile && setSidebarOpen(false)}
-                      className={`flex items-center gap-3 px-3 py-2 rounded-lg transition-all duration-200 text-sm ${
-                        isSubActive
-                          ? "bg-white/20 text-white font-medium border-l-2 border-white"
-                          : "text-white/70 hover:bg-white/10 hover:text-white hover:translate-x-1 border-l-2 border-white/20"
-                      }`}
-                    >
-                      {SubIcon && <SubIcon className="h-4 w-4" />}
-                      <span>{subItem.label}</span>
-                    </Link>
-                  );
-                })}
-              </motion.div>
-            )}
-          </AnimatePresence>
+        <div key={item._id} className="mb-0.5">
+          {renderLeaf(item, isMobile)}
         </div>
       );
     }
 
     return (
-      <motion.div
-        key={item._id}
-        initial={isMobile ? { opacity: 0, x: -20 } : undefined}
-        animate={isMobile ? { opacity: 1, x: 0 } : undefined}
-        transition={{ delay: 5 * 0.05 }}
-      >
-        <Link
-          href={item.href}
-          onClick={() => isMobile && setSidebarOpen(false)}
-          className={`group flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all duration-200 ${
-            isActive
-              ? "bg-white text-indigo-600 shadow-lg shadow-white/20"
-              : "text-white/90 hover:bg-white/10 hover:text-white hover:translate-x-1"
-          }`}
+      <div key={item._id}>
+        <button
+          type="button"
+          onClick={() => toggleMenu(item._id)}
+          title={item.label}
+          className="group flex w-full items-center gap-2 rounded-xl bg-slate-100/60 px-2.5 py-2 text-left transition hover:bg-slate-100"
         >
-          {Icon && <Icon className="h-5 w-5" />}
-          <span className="font-medium">{item.label}</span>
-        </Link>
-      </motion.div>
+          <span
+            className={[
+              "flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors",
+              isOpen || sectionActive
+                ? "bg-[#4F39F6] text-white shadow-sm shadow-[#4F39F6]/30"
+                : "bg-white text-slate-500 ring-1 ring-slate-200/90 group-hover:text-[#4F39F6]",
+            ].join(" ")}
+          >
+            {Icon ? <Icon className="h-4 w-4" /> : null}
+          </span>
+          <span className="min-w-0 flex-1 whitespace-normal break-words text-[11px] font-bold uppercase leading-snug tracking-wider text-slate-800">
+            {item.label}
+          </span>
+          <ChevronRight
+            className={[
+              "h-4 w-4 shrink-0 text-slate-400 transition-transform duration-200",
+              isOpen ? "rotate-90 text-[#4F39F6]" : "",
+            ].join(" ")}
+            aria-hidden
+          />
+        </button>
+
+        <AnimatePresence initial={false}>
+          {isOpen ? (
+            <motion.div
+              initial={{ height: 0, opacity: 0 }}
+              animate={{ height: "auto", opacity: 1 }}
+              exit={{ height: 0, opacity: 0 }}
+              transition={{ duration: 0.2 }}
+              className="overflow-hidden"
+            >
+              <div className="ml-6 mr-1.5 space-y-0.5 border-l border-slate-200/90 pb-2 pl-2">
+                {item.subItems?.map((sub) => renderLeaf(sub, isMobile))}
+              </div>
+            </motion.div>
+          ) : null}
+        </AnimatePresence>
+      </div>
     );
   };
 
-  return (
-    <div className="min-h-screen bg-linear-to-br from-indigo-50 via-purple-50 to-pink-50 relative">
-      {/* Sidebar Desktop */}
-      <div className="min-h-screen bg-linear-to-br from-indigo-50 via-purple-50 to-pink-50 relative">
-        {/* Background patterns... (Keep existing code) */}
+  const sidebarInner = (isMobile = false) => (
+    <>
+      <div className="flex h-[68px] shrink-0 items-center justify-between border-b border-slate-200/80 px-4">
+        <Link
+          href="/dashboard"
+          className="group flex min-w-0 items-center gap-3"
+          onClick={() => isMobile && setSidebarOpen(false)}
+        >
+          <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-linear-to-br from-[#4F39F6] to-[#9810FA] text-white shadow-md shadow-[#4F39F6]/25">
+            <Zap className="h-5 w-5" />
+          </div>
+          <div className="min-w-0">
+            <p className="truncate text-[15px] font-semibold text-slate-900">
+              Humber Mobility
+            </p>
+            <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-[#4F39F6]/80">
+              Service &amp; Repair
+            </p>
+          </div>
+        </Link>
+        {isMobile ? (
+          <button
+            type="button"
+            onClick={() => setSidebarOpen(false)}
+            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100"
+            aria-label="Close sidebar"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        ) : null}
+      </div>
 
-        {/* Mobile sidebar */}
-        {/* Mobile sidebar */}
-        <AnimatePresence>
-          {sidebarOpen && (
-            <div className="fixed inset-0 z-100 lg:hidden">
-              {" "}
-              {/* High Z-Index is critical */}
-              {/* 1. Backdrop Overlay */}
-              <motion.div
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                className="fixed inset-0 bg-black/60 backdrop-blur-sm"
-                onClick={() => setSidebarOpen(false)}
-              />
-              {/* 2. Sidebar Container */}
-              <motion.div
-                initial={{ x: -300 }}
-                animate={{ x: 0 }}
-                exit={{ x: -300 }}
-                transition={{ type: "spring", damping: 25, stiffness: 300 }}
-                className="fixed inset-y-0 left-0 w-72 bg-linear-to-br from-indigo-700 via-purple-700 to-purple-800 shadow-2xl flex flex-col"
-              >
-                {/* 3. Header inside Mobile Sidebar */}
-                <div className="flex h-16 items-center justify-between px-6 border-b border-white/10">
-                  <div className="flex items-center gap-2">
-                    <Zap className="h-6 w-6 text-white fill-white/20" />
-                    <span className="text-xl font-bold text-white tracking-tight">
-                      Humber Mobility
-                    </span>
-                  </div>
-                  <button
-                    onClick={() => setSidebarOpen(false)}
-                    className="p-2 -mr-2 text-white/80 hover:text-white transition-colors"
-                  >
-                    <X className="h-6 w-6" />
-                  </button>
-                </div>
+      <div className="shrink-0 px-3 pt-3">
+        <div className="relative">
+          <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
+          <input
+            value={menuSearch}
+            onChange={(e) => setMenuSearch(e.target.value)}
+            placeholder="Search menu…"
+            aria-label="Search sidebar menu"
+            className="w-full rounded-xl border border-slate-200 bg-white py-2 pr-8 pl-9 text-sm text-slate-800 outline-none focus:ring-2 focus:ring-[#4F39F6]"
+          />
+          {menuSearch ? (
+            <button
+              type="button"
+              onClick={() => setMenuSearch("")}
+              className="absolute top-1/2 right-2 -translate-y-1/2 rounded-md p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              aria-label="Clear menu search"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          ) : null}
+        </div>
+        {isMenuSearching ? (
+          <p className="mt-2 px-0.5 text-[11px] font-medium text-slate-500">
+            {filteredLinks.length === 0
+              ? "No matches in sidebar"
+              : `${filteredLinks.length} match${filteredLinks.length === 1 ? "" : "es"} — non-matches hidden`}
+          </p>
+        ) : null}
+      </div>
 
-                {/* 4. Navigation Links Area */}
-                <nav className="flex-1 overflow-y-auto p-4 space-y-2 custom-scrollbar">
-                  {navBarLinks.map((item, index) =>
-                    renderNavItem(item, String(index), true),
-                  )}
-                </nav>
+      <nav className="flex-1 space-y-3 overflow-y-auto px-3 py-4">
+        <p className="px-2 text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">
+          Main
+        </p>
 
-                {/* 5. Mobile Footer (Sign Out) */}
-                {onLogout && (
-                  <div className="p-4 border-t border-white/10 bg-black/10">
-                    <button
-                      onClick={onLogout}
-                      className="w-full flex items-center gap-3 px-4 py-3 rounded-xl text-white hover:bg-red-500/20 transition-all"
-                    >
-                      <LogOut className="h-5 w-5" />
-                      <span className="font-medium">Sign Out</span>
-                    </button>
-                  </div>
-                )}
-              </motion.div>
-            </div>
-          )}
-        </AnimatePresence>
+        {filteredLinks.length === 0 ? (
+          <p className="px-3 py-8 text-center text-sm text-slate-400">
+            No menu items match your search.
+          </p>
+        ) : (
+          filteredLinks.map((item) => renderNavItem(item, isMobile))
+        )}
+      </nav>
 
-        {/* Desktop sidebar */}
-
-        <div className="hidden lg:fixed lg:inset-y-0 lg:flex lg:w-64 lg:flex-col">
-          <div className="flex flex-col h-full bg-linear-to-br from-indigo-600 via-purple-600 to-purple-700 shadow-2xl">
-            <div className="flex h-16 items-center px-6 border-b border-white/10 text-white gap-2 shrink-0">
-              <Zap className="h-5 w-5 fill-white/20" />
-              <h1 className="text-xl font-semibold">Humber Mobility</h1>
-            </div>
-
-            <nav className="flex-1 p-4 overflow-y-auto custom-scrollbar">
-              <div className="space-y-1 mb-6">
-                {navBarLinks.map((item) =>
-                  renderNavItem(item, undefined, false),
-                )}
-              </div>
-
-              <div className="pt-4 border-t border-white/10 space-y-4">
-                <button
-                  onClick={handleLogout}
-                  className="w-full group flex items-center gap-3 px-3 py-2.5 rounded-lg text-white/90 hover:bg-white/10 hover:text-white transition-all duration-200"
-                >
-                  <LogOut className="h-5 w-5" />
-                  <span className="font-medium">Sign Out</span>
-                </button>
-
-                <div className="bg-white/10 backdrop-blur-md rounded-2xl p-4 border border-white/10">
-                  <h3 className="text-white font-semibold text-sm mb-1">
-                    Need help?
-                  </h3>
-                  <p className="text-white/70 text-xs">
-                    Contact support anytime
-                  </p>
-                </div>
-              </div>
-            </nav>
+      <div className="shrink-0 border-t border-slate-200/80 p-3">
+        <div className="mb-2 flex items-center gap-2 rounded-xl bg-slate-50 px-3 py-2">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-linear-to-br from-[#4F39F6] to-[#9810FA] text-xs font-bold text-white">
+            {(userLabel[0] || "A").toUpperCase()}
+          </div>
+          <div className="min-w-0" title={userEmail || undefined}>
+            <p className="truncate text-xs font-semibold text-slate-800">
+              {userLabel}
+            </p>
+            {userEmail ? (
+              <p className="truncate text-[10px] text-slate-500">{userEmail}</p>
+            ) : null}
           </div>
         </div>
+        <button
+          type="button"
+          onClick={handleLogout}
+          className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-600 transition hover:bg-rose-50 hover:text-rose-700"
+        >
+          <LogOut className="h-4 w-4" />
+          <span>Logout</span>
+        </button>
+      </div>
+    </>
+  );
 
-        <div className="lg:pl-64">
-          <header className="relative z-10 flex h-16 items-center border-b bg-white/80 backdrop-blur-md px-8 justify-between">
-            <Button
-              variant="ghost"
-              size="icon"
-              className="lg:hidden"
-              onClick={() => setSidebarOpen(true)}
-            >
-              <Menu />
-            </Button>
-            <div className="flex-1"></div>
-            <div className="flex items-center gap-2 px-4 py-1.5 bg-linear-to-r from-indigo-50 to-purple-50 rounded-2xl border border-indigo-100/50 shadow-sm">
-              <div className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
-              <span className="text-sm font-medium text-slate-600 tracking-tight">
-                {new Intl.DateTimeFormat("en-GB", {
-                  weekday: "long",
-                  month: "long",
-                  day: "numeric",
-                  year: "numeric",
-                }).format(new Date())}
-              </span>
-            </div>
-          </header>
-          <main className="p-4 lg:p-8">{children}</main>
-        </div>
+  return (
+    <div className="relative flex min-h-screen bg-slate-100">
+      {sidebarOpen ? (
+        <button
+          type="button"
+          className="fixed inset-0 z-40 bg-slate-900/40 backdrop-blur-[2px] lg:hidden"
+          aria-label="Close sidebar overlay"
+          onClick={() => setSidebarOpen(false)}
+        />
+      ) : null}
+
+      {/* Mobile drawer */}
+      <aside
+        className={[
+          "fixed inset-y-0 left-0 z-50 flex w-[min(24rem,90vw)] flex-col border-r border-slate-200 bg-white shadow-2xl shadow-slate-900/10 transition-transform duration-300 ease-out lg:hidden",
+          sidebarOpen ? "translate-x-0" : "-translate-x-full",
+        ].join(" ")}
+      >
+        {sidebarInner(true)}
+      </aside>
+
+      {/* Desktop — slightly wider than HR SaaS default */}
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-96 flex-col border-r border-slate-200 bg-white lg:flex">
+        {sidebarInner(false)}
+      </aside>
+
+      <div className="relative flex min-w-0 flex-1 flex-col lg:pl-96">
+        <header className="sticky top-0 z-20 flex h-16 items-center justify-between border-b border-slate-200 bg-white px-4 shadow-sm lg:px-8">
+          <Button
+            variant="ghost"
+            size="icon"
+            className="lg:hidden"
+            onClick={() => setSidebarOpen(true)}
+          >
+            <Menu />
+          </Button>
+          <div className="min-w-0">
+            <p className="truncate text-sm font-black tracking-tight text-slate-900">
+              Humber Mobility
+            </p>
+            <p className="truncate text-[10px] font-semibold text-slate-500">
+              Service &amp; Repair System
+            </p>
+          </div>
+          <div className="flex items-center gap-2 rounded-full border border-slate-200 bg-slate-50 px-3.5 py-1.5">
+            <span className="h-2 w-2 rounded-full bg-emerald-500" />
+            <span className="hidden text-sm font-medium text-slate-600 sm:inline">
+              {today}
+            </span>
+          </div>
+        </header>
+        <main className="p-4 lg:p-8">{children}</main>
       </div>
     </div>
   );

@@ -67,6 +67,9 @@ import iconsRouter from "./routes/master-data-routes/icons.routes";
 import SupplierRouters from "./routes/suppliers/supplier.routes";
 import contractTypeRouter from "./routes/master-data-routes/contract.types.routes";
 import techniciansRouter from "./routes/technicians/technicians.routes";
+import salesManagementRouter from "./routes/sales-management/sales.mgmt.routes";
+import riderManagementRouter from "./routes/rider/rider.mgmt.routes";
+import inventoryManagementRouter from "./routes/inventory/inventory.mgmt.routes";
 import technicianServiceTypeRouter from "./routes/master-data-routes/technician.service.types.routes";
 import technicianInspectionListRouter from "./routes/master-data-routes/technician.inspection.list.routes";
 import technicianJobStatusRouter from "./routes/master-data-routes/technician.jobs.status.routes";
@@ -214,6 +217,21 @@ app.use(
   `${process.env.API_PREFIX}/technicians`,
   technicianProtecter,
   techniciansRouter,
+);
+app.use(
+  `${process.env.API_PREFIX}/sales-management`,
+  adminProtecter,
+  salesManagementRouter,
+);
+app.use(
+  `${process.env.API_PREFIX}/rider-management`,
+  adminProtecter,
+  riderManagementRouter,
+);
+app.use(
+  `${process.env.API_PREFIX}/inventory-management`,
+  adminProtecter,
+  inventoryManagementRouter,
 );
 app.use(`${process.env.API_PREFIX}/currencies`, adminProtecter, currecyRouter);
 app.use(
