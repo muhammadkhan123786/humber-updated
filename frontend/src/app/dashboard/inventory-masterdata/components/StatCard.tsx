@@ -64,7 +64,10 @@ const StatCard: React.FC<StatCardProps> = ({
         </span>
       </div>
       <div>
-        <h2 className="text-4xl font-bold mt-2">{value}</h2>
+        <p className="text-xs font-semibold uppercase tracking-wide text-white/80">
+          {label}
+        </p>
+        <h2 className="text-4xl font-bold mt-1">{value}</h2>
         <p className="text-sm opacity-90 font-medium">{subLabel}</p>
       </div>
     </div>

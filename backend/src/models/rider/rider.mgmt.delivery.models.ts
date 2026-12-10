@@ -112,8 +112,14 @@ export interface IRiderMgmtOps extends Document {
   inTransit: number;
   onTimePct: number;
   avgEtaMinutes: number;
-  /** Hub / landmark label from ops data (not live GPS coordinates). */
+  /** Hub / landmark label from ops data (text fallback). */
   currentLocation?: string | null;
+  /** Live GPS from logged-in rider/driver device (HR SaaS-style ping). */
+  lastLatitude?: number | null;
+  lastLongitude?: number | null;
+  lastAccuracyMeters?: number | null;
+  lastLocationAt?: Date | null;
+  lastLocationSource?: "WEB" | "PWA" | "MOBILE" | null;
   nextStopTime?: string | null;
   aiRiskLabel: string;
   rating: number;
@@ -161,6 +167,15 @@ const riderMgmtOpsSchema = new Schema<IRiderMgmtOps>(
     onTimePct: { type: Number, default: 0 },
     avgEtaMinutes: { type: Number, default: 0 },
     currentLocation: { type: String, default: null },
+    lastLatitude: { type: Number, default: null },
+    lastLongitude: { type: Number, default: null },
+    lastAccuracyMeters: { type: Number, default: null },
+    lastLocationAt: { type: Date, default: null, index: true },
+    lastLocationSource: {
+      type: String,
+      enum: ["WEB", "PWA", "MOBILE"],
+      default: undefined,
+    },
     nextStopTime: { type: String, default: null },
     aiRiskLabel: { type: String, default: "Low" },
     rating: { type: Number, default: 0 },

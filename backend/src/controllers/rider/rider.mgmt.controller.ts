@@ -47,17 +47,7 @@ function locationFor(o: any) {
   return list[hash % list.length];
 }
 
-/** Static map slot percents only — rider id/status come from DB. */
-const MAP_SLOT_PCT = [
-  { top: 28, left: 42 },
-  { top: 46, left: 58 },
-  { top: 62, left: 35 },
-  { top: 38, left: 68 },
-  { top: 55, left: 48 },
-  { top: 72, left: 62 },
-  { top: 33, left: 52 },
-  { top: 68, left: 44 },
-];
+const GPS_STALE_MS = 10 * 60_000;
 
 function mapPinStatus(o: any): string {
   const risk = String(o.aiRiskLabel || "Low").toLowerCase();
@@ -423,20 +413,42 @@ export const getRiderManagementSummary = async (
       aiRiskLabel: d.aiRiskLabel,
     }));
 
-    /* Tracking pins: rider identity/status from DB; map % coords are static */
-    const trackable = ops.filter((o) =>
-      ["On Delivery", "Returning", "Overdue"].includes(o.liveStatus),
-    );
-    const trackingPins = trackable.slice(0, MAP_SLOT_PCT.length).map((o, i) => ({
-      riderAutoId: o.riderAutoId,
-      name: o.riderName,
-      zone: o.zone,
-      liveStatus: o.liveStatus,
-      pinStatus: mapPinStatus(o),
-      locationLabel: locationFor(o),
-      topPct: MAP_SLOT_PCT[i].top,
-      leftPct: MAP_SLOT_PCT[i].left,
-    }));
+    /* Tracking pins: real GPS from rider/device pings (latest known location). */
+    const trackingPins = ops
+      .filter(
+        (o) =>
+          typeof o.lastLatitude === "number" &&
+          typeof o.lastLongitude === "number" &&
+          Number.isFinite(o.lastLatitude) &&
+          Number.isFinite(o.lastLongitude) &&
+          o.lastLocationAt,
+      )
+      .map((o) => {
+        const lastAt = new Date(o.lastLocationAt as Date).getTime();
+        const ageMs = Date.now() - lastAt;
+        const isLive = ageMs >= 0 && ageMs < GPS_STALE_MS;
+        return {
+          riderAutoId: o.riderAutoId,
+          name: o.riderName,
+          zone: o.zone,
+          liveStatus: o.liveStatus,
+          pinStatus: mapPinStatus(o),
+          locationLabel: locationFor(o),
+          latitude: o.lastLatitude as number,
+          longitude: o.lastLongitude as number,
+          lastLocationAt: o.lastLocationAt,
+          accuracyMeters: o.lastAccuracyMeters ?? null,
+          isLive,
+          source: o.lastLocationSource ?? null,
+        };
+      })
+      .sort((a, b) => {
+        if (a.isLive !== b.isLive) return a.isLive ? -1 : 1;
+        return (
+          new Date(b.lastLocationAt as Date).getTime() -
+          new Date(a.lastLocationAt as Date).getTime()
+        );
+      });
 
     const urgentAttention: Array<{
       id: string;

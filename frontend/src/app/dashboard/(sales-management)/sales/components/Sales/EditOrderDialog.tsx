@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
-import { X, Plus, BoxSelect, ListPlus, Save } from 'lucide-react';
+import { X, Plus, BoxSelect, ListPlus, Save, Loader2 } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/form/Dialog';
 import { Button } from '@/components/form/CustomButton';
 import { Input } from '@/components/form/Input';
@@ -9,7 +9,18 @@ import { Textarea } from '@/components/form/Textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/form/Select';
 import { Badge } from '@/components/form/Badge';
 import { Order, OrderStatus, InventoryItem } from '../../types/sales';
-import { DELIVERY_DRIVERS, INVENTORY_ITEMS } from '../../constants/salesConstants';
+import { useFormActions } from '@/hooks/useFormActions';
+import { inventoryMgmtService } from '@/app/dashboard/inventory-dashboard/services/inventoryMgmtService';
+
+interface Rider {
+  _id: string;
+  name: string;
+  email: string;
+  phone: string;
+  vehicleNumber: string;
+  vehicleType: 'VAN' | 'BIKE' | 'CAR';
+  status: 'APPROVED' | 'ACTIVE';
+}
 
 interface EditOrderDialogProps {
   open: boolean;
@@ -28,8 +39,67 @@ export const EditOrderDialog = ({ open, onClose, order, onSave }: EditOrderDialo
   const [returnReason, setReturnReason] = useState('');
   const [selectedInventoryItem, setSelectedInventoryItem] = useState<InventoryItem | null>(null);
   const [inventoryQuantity, setInventoryQuantity] = useState(1);
+  const [inventoryItems, setInventoryItems] = useState<InventoryItem[]>([]);
+  const [inventoryLoading, setInventoryLoading] = useState(false);
 
-  const categories = ['all', ...Array.from(new Set(INVENTORY_ITEMS.map(item => item.category)))];
+  const {
+    data: riders,
+    isLoading: ridersLoading,
+  } = useFormActions<Rider>(
+    '/riders/available',
+    'edit-order-available-riders',
+    'Rider',
+    1,
+    '',
+    open,
+  );
+
+  const availableRiders = Array.isArray(riders) ? riders : (riders as any)?.data || [];
+
+  useEffect(() => {
+    if (!order || !open) return;
+    setEditStatus((order.status || 'pending') as OrderStatus);
+    setEditDriver(order.driver || '');
+    setEditItems(order.items || []);
+    setReturnReason('');
+    setSelectedInventoryItem(null);
+    setInventoryQuantity(1);
+  }, [order, open]);
+
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        setInventoryLoading(true);
+        const page = await inventoryMgmtService.getProducts({ page: 1, limit: 100 });
+        if (cancelled) return;
+        setInventoryItems(
+          (page.data || []).map((p: any) => ({
+            id: String(p.id || p._id),
+            name: p.name,
+            sku: p.sku || '',
+            category: p.category || 'General',
+            price: Number(p.unitCost ?? p.price ?? 0),
+            stock: Number(p.availableQty ?? p.stockQty ?? p.stock ?? 0),
+          })),
+        );
+      } catch (err) {
+        console.error(err);
+        if (!cancelled) setInventoryItems([]);
+      } finally {
+        if (!cancelled) setInventoryLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [open]);
+
+  const categories = useMemo(
+    () => ['all', ...Array.from(new Set(inventoryItems.map((item) => item.category)))],
+    [inventoryItems],
+  );
 
   const addItemToOrder = () => {
     if (newItemName && newItemQuantity > 0 && newItemPrice >= 0) {
@@ -41,16 +111,16 @@ export const EditOrderDialog = ({ open, onClose, order, onSave }: EditOrderDialo
   };
 
   const removeItemFromOrder = (index: number) => {
-    const newItems = editItems.filter((_ : any, i: any) => i !== index);
+    const newItems = editItems.filter((_: any, i: any) => i !== index);
     setEditItems(newItems);
   };
 
   const addItemFromInventory = () => {
     if (selectedInventoryItem && inventoryQuantity > 0) {
-      setEditItems([...editItems, { 
-        name: selectedInventoryItem.name, 
-        quantity: inventoryQuantity, 
-        price: selectedInventoryItem.price 
+      setEditItems([...editItems, {
+        name: selectedInventoryItem.name,
+        quantity: inventoryQuantity,
+        price: selectedInventoryItem.price,
       }]);
       setSelectedInventoryItem(null);
       setInventoryQuantity(1);
@@ -86,7 +156,7 @@ export const EditOrderDialog = ({ open, onClose, order, onSave }: EditOrderDialo
           
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-2">Status</label>
-            <Select value={editStatus} >
+            <Select value={editStatus} onValueChange={(v) => setEditStatus(v as OrderStatus)}>
               <SelectTrigger>
                 <SelectValue placeholder="Choose a status..." />
               </SelectTrigger>
@@ -102,18 +172,25 @@ export const EditOrderDialog = ({ open, onClose, order, onSave }: EditOrderDialo
 
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-2">Driver</label>
-            <Select value={editDriver} onValueChange={setEditDriver}>
-              <SelectTrigger>
-                <SelectValue placeholder="Choose a driver..." />
-              </SelectTrigger>
-              <SelectContent>
-                {DELIVERY_DRIVERS.map((driver) => (
-                  <SelectItem key={driver.id} value={driver.name}>
-                    {driver.name} - {driver.vehicle}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            {ridersLoading ? (
+              <div className="flex items-center gap-2 rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-600">
+                <Loader2 className="h-4 w-4 animate-spin" />
+                Loading drivers...
+              </div>
+            ) : (
+              <Select value={editDriver} onValueChange={setEditDriver}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Choose a driver..." />
+                </SelectTrigger>
+                <SelectContent>
+                  {availableRiders.map((driver: Rider) => (
+                    <SelectItem key={driver._id} value={driver.name}>
+                      {driver.name} - {driver.vehicleNumber || driver.vehicleType}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
           </div>
 
           <div>
@@ -131,7 +208,6 @@ export const EditOrderDialog = ({ open, onClose, order, onSave }: EditOrderDialo
             </div>
           </div>
 
-          {/* Add Item from Inventory */}
           <div className="border-t pt-4">
             <label className="block text-sm font-medium text-gray-700 mb-2 flex items-center gap-2">
               <BoxSelect className="h-4 w-4" />
@@ -140,31 +216,38 @@ export const EditOrderDialog = ({ open, onClose, order, onSave }: EditOrderDialo
             <div className="space-y-3">
               <div>
                 <Label className="text-xs text-gray-600 mb-1">Select Item</Label>
-                <Select 
-                  value={selectedInventoryItem?.id || ''} 
-                  onValueChange={(value) => {
-                    const item = INVENTORY_ITEMS.find(i => i.id === value);
-                    setSelectedInventoryItem(item || null);
-                  }}
-                >
-                  <SelectTrigger>
-                    <SelectValue placeholder="Choose item from inventory..." />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {categories.filter(c => c !== 'all').map((category) => (
-                      <div key={category}>
-                        <div className="px-2 py-1.5 text-xs font-semibold text-gray-500 bg-gray-50">
-                          {category}
+                {inventoryLoading ? (
+                  <div className="flex items-center gap-2 rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-600">
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Loading inventory...
+                  </div>
+                ) : (
+                  <Select 
+                    value={selectedInventoryItem?.id || ''} 
+                    onValueChange={(value) => {
+                      const item = inventoryItems.find(i => i.id === value);
+                      setSelectedInventoryItem(item || null);
+                    }}
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Choose item from inventory..." />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {categories.filter(c => c !== 'all').map((category) => (
+                        <div key={category}>
+                          <div className="px-2 py-1.5 text-xs font-semibold text-gray-500 bg-gray-50">
+                            {category}
+                          </div>
+                          {inventoryItems.filter(item => item.category === category).map((item) => (
+                            <SelectItem key={item.id} value={item.id}>
+                              {item.name} - £{item.price.toFixed(2)} (Stock: {item.stock})
+                            </SelectItem>
+                          ))}
                         </div>
-                        {INVENTORY_ITEMS.filter(item => item.category === category).map((item) => (
-                          <SelectItem key={item.id} value={item.id}>
-                            {item.name} - £{item.price.toFixed(2)} (Stock: {item.stock})
-                          </SelectItem>
-                        ))}
-                      </div>
-                    ))}
-                  </SelectContent>
-                </Select>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
               </div>
 
               {selectedInventoryItem && (
@@ -197,7 +280,7 @@ export const EditOrderDialog = ({ open, onClose, order, onSave }: EditOrderDialo
                       <Input
                         type="number"
                         min="1"
-                        max={selectedInventoryItem.stock}
+                        max={Math.max(1, selectedInventoryItem.stock)}
                         value={inventoryQuantity}
                         onChange={(e) => setInventoryQuantity(Math.max(1, parseInt(e.target.value) || 1))}
                         className="w-full"
@@ -213,7 +296,6 @@ export const EditOrderDialog = ({ open, onClose, order, onSave }: EditOrderDialo
             </div>
           </div>
 
-          {/* Manual Item Entry */}
           <div className="border-t pt-4">
             <label className="block text-sm font-medium text-gray-700 mb-2 flex items-center gap-2">
               <ListPlus className="h-4 w-4" />
@@ -239,7 +321,6 @@ export const EditOrderDialog = ({ open, onClose, order, onSave }: EditOrderDialo
             </div>
           </div>
 
-          {/* Order Total */}
           <div className="border-t pt-4">
             <div className="flex items-center justify-between bg-gradient-to-r from-indigo-50 to-purple-50 p-4 rounded-lg border border-indigo-200">
               <span className="text-lg font-semibold text-gray-900">Order Total</span>

@@ -98,7 +98,12 @@ export const technicianTicketsQuotationsController = async (
           as: "technicianPerson",
         },
       },
-      { $unwind: "$technicianPerson" },
+      {
+        $unwind: {
+          path: "$technicianPerson",
+          preserveNullAndEmptyArrays: true,
+        },
+      },
       {
         $lookup: {
           from: "contacts",
@@ -147,7 +152,7 @@ export const technicianTicketsQuotationsController = async (
           as: "ticket",
         },
       },
-      { $unwind: "$ticket" },
+      { $unwind: { path: "$ticket", preserveNullAndEmptyArrays: true } },
       {
         $lookup: {
           from: "servicerequestpriopritymodels",
@@ -185,7 +190,7 @@ export const technicianTicketsQuotationsController = async (
           as: "customer",
         },
       },
-      { $unwind: "$customer" },
+      { $unwind: { path: "$customer", preserveNullAndEmptyArrays: true } },
 
       {
         $lookup: {
@@ -195,7 +200,7 @@ export const technicianTicketsQuotationsController = async (
           as: "person",
         },
       },
-      { $unwind: "$person" },
+      { $unwind: { path: "$person", preserveNullAndEmptyArrays: true } },
 
       {
         $lookup: {

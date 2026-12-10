@@ -8,6 +8,7 @@ import shopRouter from "./routes/shop.routes";
 import authRouter from "./routes/auth.routes";
 import {
   adminProtecter,
+  generalProtecter,
   technicianProtecter,
 } from "./middleware/auth.middleware";
 import vehicleBrandRouter from "./routes/vehicleBrand.routes";
@@ -69,6 +70,7 @@ import contractTypeRouter from "./routes/master-data-routes/contract.types.route
 import techniciansRouter from "./routes/technicians/technicians.routes";
 import salesManagementRouter from "./routes/sales-management/sales.mgmt.routes";
 import riderManagementRouter from "./routes/rider/rider.mgmt.routes";
+import riderTrackingRouter from "./routes/rider/rider.tracking.routes";
 import inventoryManagementRouter from "./routes/inventory/inventory.mgmt.routes";
 import technicianServiceTypeRouter from "./routes/master-data-routes/technician.service.types.routes";
 import technicianInspectionListRouter from "./routes/master-data-routes/technician.inspection.list.routes";
@@ -227,6 +229,12 @@ app.use(
   `${process.env.API_PREFIX}/rider-management`,
   adminProtecter,
   riderManagementRouter,
+);
+/** Live GPS pings — Driver (auto by phone) or Admin (+ riderAutoId). */
+app.use(
+  `${process.env.API_PREFIX}/rider-tracking`,
+  generalProtecter,
+  riderTrackingRouter,
 );
 app.use(
   `${process.env.API_PREFIX}/inventory-management`,

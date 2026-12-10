@@ -44,7 +44,9 @@ export default function CallLogDashboard() {
           <h1 className="text-3xl font-bold bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 bg-clip-text text-transparent">
             Customer Call Log Dashboard
           </h1>
-          <p className="text-gray-600 mt-1">Real-time call monitoring and customer support tracking</p>
+          <p className="text-gray-600 mt-1">
+            Demo sample data — live call APIs not wired yet
+          </p>
         </div>
         <div className="flex gap-3">
           <Button className="bg-gradient-to-r from-blue-500 via-indigo-500 to-purple-500 text-white shadow-lg">

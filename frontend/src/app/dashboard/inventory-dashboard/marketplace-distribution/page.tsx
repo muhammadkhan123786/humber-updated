@@ -59,6 +59,22 @@ const totalReturns   = PROFIT_DATA.reduce((s, m) => s + m.returns, 0);
 const profitMargin   = ((totalProfit / totalRevenue) * 100).toFixed(1);
 const returnRate     = ((totalReturns / totalOrders) * 100).toFixed(1);
 
+const bestAov = [...PROFIT_DATA].sort((a, b) => b.aov - a.aov)[0];
+const topConversion = [...PROFIT_DATA].sort((a, b) => b.convRate - a.convRate)[0];
+const lowestReturn = [...PROFIT_DATA]
+  .map((m) => ({
+    ...m,
+    rate: m.orders ? (m.returns / m.orders) * 100 : 0,
+  }))
+  .sort((a, b) => a.rate - b.rate)[0];
+const fastestGrowth = [...PROFIT_DATA].sort((a, b) => b.trend - a.trend)[0];
+const highestMargin = [...PROFIT_DATA]
+  .map((m) => ({
+    ...m,
+    marginPct: m.revenue ? ((m.revenue - m.cogs) / m.revenue) * 100 : 0,
+  }))
+  .sort((a, b) => b.marginPct - a.marginPct)[0];
+
 // ── Shared custom tooltip (light theme) ───────────────────────────────────────
 const LightTooltip = ({ active, payload, label }: any) => {
   if (!active || !payload?.length) return null;
@@ -570,13 +586,55 @@ export default function MarketplaceDistribution() {
                   </CardHeader>
                   <CardContent className="space-y-4">
                     {[
-                      { label:'Best AOV',          value:'£247.27',  sub:'WooCommerce',  icon:Award,       color:'text-purple-600', bg:'bg-purple-100' },
-                      { label:'Top Conversion',    value:'6.8%',     sub:'TikTok Shop',  icon:TrendingUp,  color:'text-pink-600',   bg:'bg-pink-100'   },
-                      { label:'Lowest Return Rate',value:'0.7%',     sub:'TikTok Shop',  icon:CheckCircle, color:'text-green-600',  bg:'bg-green-100'  },
-                      { label:'Fastest Growth',    value:'+34.2%',   sub:'TikTok Shop',  icon:Flame,       color:'text-orange-600', bg:'bg-orange-100' },
-                      { label:'Highest Margin',    value:'46.4%',    sub:'TikTok Shop',  icon:Star,        color:'text-amber-600',  bg:'bg-amber-100'  },
-                      { label:'Overall Return Rate',value:`${returnRate}%`, sub:`${totalReturns} returns`, icon:RefreshCw, color:'text-red-600', bg:'bg-red-100' },
-                    ].map(({ label, value, sub, icon:Icon, color, bg }, i) => (
+                      {
+                        label: "Best AOV",
+                        value: `£${bestAov.aov.toFixed(2)}`,
+                        sub: bestAov.name,
+                        icon: Award,
+                        color: "text-purple-600",
+                        bg: "bg-purple-100",
+                      },
+                      {
+                        label: "Top Conversion",
+                        value: `${topConversion.convRate}%`,
+                        sub: topConversion.name,
+                        icon: TrendingUp,
+                        color: "text-pink-600",
+                        bg: "bg-pink-100",
+                      },
+                      {
+                        label: "Lowest Return Rate",
+                        value: `${lowestReturn.rate.toFixed(1)}%`,
+                        sub: lowestReturn.name,
+                        icon: CheckCircle,
+                        color: "text-green-600",
+                        bg: "bg-green-100",
+                      },
+                      {
+                        label: "Fastest Growth",
+                        value: `+${fastestGrowth.trend}%`,
+                        sub: fastestGrowth.name,
+                        icon: Flame,
+                        color: "text-orange-600",
+                        bg: "bg-orange-100",
+                      },
+                      {
+                        label: "Highest Margin",
+                        value: `${highestMargin.marginPct.toFixed(1)}%`,
+                        sub: highestMargin.name,
+                        icon: Star,
+                        color: "text-amber-600",
+                        bg: "bg-amber-100",
+                      },
+                      {
+                        label: "Overall Return Rate",
+                        value: `${returnRate}%`,
+                        sub: `${totalReturns} returns`,
+                        icon: RefreshCw,
+                        color: "text-red-600",
+                        bg: "bg-red-100",
+                      },
+                    ].map(({ label, value, sub, icon: Icon, color, bg }, i) => (
                       <motion.div key={label} initial={{ opacity:0, x:16 }} animate={{ opacity:1, x:0 }} transition={{ delay:0.6 + i * 0.07 }}
                         className="flex items-center gap-3 p-3 bg-gray-50/60 rounded-xl border border-gray-100 hover:border-gray-200 transition-all">
                         <div className={`w-9 h-9 rounded-xl ${bg} flex items-center justify-center flex-shrink-0`}>

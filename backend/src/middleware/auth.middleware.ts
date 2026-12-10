@@ -288,10 +288,15 @@ export const generalProtecter = (
         const decoded = jwt.verify(
             token,
             process.env.JWT_SECRET as string
-        ) as { id: string; role: Roles };
+        ) as { id?: string; userId?: string; role: Roles };
 
-        // ✅ Attach ONLY token data
-        req.user = { id: decoded.id };
+        // Tokens use userId (auth.service); some older paths used id.
+        const userId = decoded.userId || decoded.id;
+        if (!userId) {
+            return res.status(401).json({ message: "Not authorized, token invalid" });
+        }
+
+        req.user = { id: userId };
         req.role = decoded.role;
 
         next();

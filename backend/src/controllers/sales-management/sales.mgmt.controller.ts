@@ -306,6 +306,7 @@ export const getSalesManagementOrders = async (req: Request, res: Response) => {
       search = "",
       source = "all",
       status = "all",
+      days = "",
     } = req.query as Record<string, string>;
 
     const pageNumber = Math.max(1, parseInt(page, 10) || 1);
@@ -319,6 +320,13 @@ export const getSalesManagementOrders = async (req: Request, res: Response) => {
       const normalized =
         status.charAt(0).toUpperCase() + status.slice(1).toLowerCase();
       match.fulfillmentStatus = normalized;
+    }
+    const daysNumber = parseInt(days, 10);
+    if (!Number.isNaN(daysNumber) && daysNumber > 0) {
+      const since = new Date();
+      since.setHours(0, 0, 0, 0);
+      since.setDate(since.getDate() - (daysNumber - 1));
+      match.orderDate = { $gte: since };
     }
     if (search) {
       match.$or = [

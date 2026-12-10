@@ -11,9 +11,14 @@ export const getDashboardQuickStats = async (req: Request, res: Response) => {
   try {
     // 1. Inventory Value (sum of stockValue across all products)
     const inventoryValueAgg = await ProductModal.aggregate([
-      { $match: { isDeleted: false } },
-      { $unwind: "$attributes" },
-      { $unwind: "$attributes.pricing" },
+      { $match: { isDeleted: { $ne: true } } },
+      { $unwind: { path: "$attributes", preserveNullAndEmptyArrays: true } },
+      {
+        $unwind: {
+          path: "$attributes.pricing",
+          preserveNullAndEmptyArrays: true,
+        },
+      },
       {
         $group: {
           _id: null,
@@ -48,21 +53,28 @@ export const getDashboardQuickStats = async (req: Request, res: Response) => {
       { $group: { _id: null, totalCOGS: { $sum: "$total" } } }
     ]);
     const cogs = totalCOGS[0]?.totalCOGS || 0;
-    // Dummy revenue (e.g., 1.35 * COGS)
+    // Estimated margin until a real sales/revenue collection is wired.
     const revenue = cogs * 1.35;
     const grossMargin = cogs ? ((revenue - cogs) / revenue) * 100 : 0;
-    const formattedMargin = grossMargin.toFixed(1) + "%";
+    const formattedMargin = cogs
+      ? `~${grossMargin.toFixed(1)}% est.`
+      : "N/A";
 
     // 5. Low Stock Alerts (products where stockQuantity <= reorderPoint)
     const lowStockAlerts = await ProductModal.aggregate([
-      { $match: { isDeleted: false } },
-      { $unwind: "$attributes" },
+      { $match: { isDeleted: { $ne: true } } },
+      { $unwind: { path: "$attributes", preserveNullAndEmptyArrays: true } },
       {
         $match: {
-          $expr: { $lte: ["$attributes.stock.stockQuantity", "$attributes.stock.reorderPoint"] }
-        }
+          $expr: {
+            $lte: [
+              "$attributes.stock.stockQuantity",
+              "$attributes.stock.reorderPoint",
+            ],
+          },
+        },
       },
-      { $count: "count" }
+      { $count: "count" },
     ]);
     const lowStockCount = lowStockAlerts[0]?.count || 0;
 
@@ -98,63 +110,62 @@ export const getDashboardQuickStats = async (req: Request, res: Response) => {
     const onTimePercent = (onTimeCount / totalGRN) * 100;
     const formattedOnTime = onTimePercent.toFixed(1) + "%";
 
-    // Compute changes (mock or from previous period). For simplicity, we'll keep static changes as per original static data.
-    // In production, you'd compare with previous month/year.
+    // Values are live from DB; period deltas require historical snapshots (not mocked).
     const quickStats = [
       {
         label: "Inventory Value",
         value: formattedInventoryValue,
-        change: "+8.3%",
+        change: "—",
         up: true,
         icon: "📦",
         color: "#059669",
-        bg: "linear-gradient(135deg, #059669 0%, #10b981 100%)"
+        bg: "linear-gradient(135deg, #059669 0%, #10b981 100%)",
       },
       {
         label: "Pending POs",
         value: pendingPOs.toString(),
-        change: "+3",
+        change: "—",
         up: false,
         icon: "🛒",
         color: "#2563eb",
-        bg: "linear-gradient(135deg, #2563eb 0%, #3b82f6 100%)"
+        bg: "linear-gradient(135deg, #2563eb 0%, #3b82f6 100%)",
       },
       {
         label: "Active Suppliers",
         value: activeSuppliers.toString(),
-        change: "+12",
+        change: "—",
         up: true,
         icon: "🏢",
         color: "#7c3aed",
-        bg: "linear-gradient(135deg, #7c3aed 0%, #8b5cf6 100%)"
+        bg: "linear-gradient(135deg, #7c3aed 0%, #8b5cf6 100%)",
       },
       {
         label: "Gross Margin",
         value: formattedMargin,
-        change: "+2.3%",
+        change: "—",
         up: true,
         icon: "💰",
         color: "#d97706",
-        bg: "linear-gradient(135deg, #d97706 0%, #f59e0b 100%)"
+        bg: "linear-gradient(135deg, #d97706 0%, #f59e0b 100%)",
       },
       {
         label: "Low Stock Alerts",
         value: lowStockCount.toString(),
-        change: "−18",
+        change: "—",
         up: true,
         icon: "⚠️",
         color: "#ef4444",
-        bg: "linear-gradient(135deg, #ef4444 0%, #f87171 100%)"
+        bg: "linear-gradient(135deg, #ef4444 0%, #f87171 100%)",
       },
       {
         label: "On-Time Delivery",
         value: formattedOnTime,
-        change: "+2.1%",
+        change: "—",
         up: true,
         icon: "✅",
         color: "#0891b2",
-        bg: "linear-gradient(135deg, #0891b2 0%, #06b6d4 100%)"
-      }
+        bg: "linear-gradient(135deg, #0891b2 0%, #06b6d4 100%)",
+      },
     ];
 
     res.json(quickStats);

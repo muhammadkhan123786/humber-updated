@@ -3,6 +3,7 @@ import { LucideIcon, TrendingUp, TrendingDown } from "lucide-react";
 
 interface StatCardProps {
   title: string;
+  value?: string | number;
   percentage: string;
   Icon: LucideIcon;
   iconBgColor?: string;
@@ -12,6 +13,7 @@ interface StatCardProps {
 
 const StatCard = ({
   title,
+  value,
   percentage,
   Icon,
   iconBgColor = "from-orange-400 to-red-500",
@@ -47,7 +49,7 @@ const StatCard = ({
         group
       `}
     >
-      <div className="flex justify-between items-start mb-10">
+      <div className="flex justify-between items-start mb-6">
         <div
           className={`p-4 rounded-2xl shadow-lg bg-linear-to-br ${iconBgColor} transition-transform duration-500 group-hover:rotate-3`}
         >
@@ -62,6 +64,9 @@ const StatCard = ({
         </div>
       </div>
 
+      <p className="mb-1 text-3xl font-extrabold tracking-tight text-slate-900">
+        {value ?? "0"}
+      </p>
       <h3 className="text-[#5A607F] text-lg font-semibold tracking-tight">
         {title}
       </h3>

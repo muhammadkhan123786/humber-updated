@@ -108,17 +108,19 @@ export const getInventoryManagementSummary = async (
         )
       : 0;
 
-    const prior = {
-      totalSkus: baseline?.totalSkus ?? Math.max(1, totalSkus - 3),
-      stockOnHand: baseline?.stockOnHand ?? Math.max(1, Math.round(stockOnHand * 0.89)),
-      inventoryValue: baseline?.inventoryValue ?? money(inventoryValue * 0.905),
-      lowStock: baseline?.lowStock ?? Math.max(1, lowStock + 2),
-      outOfStock: baseline?.outOfStock ?? Math.max(0, outOfStock + 1),
-      inTransit: baseline?.inTransit ?? Math.max(1, Math.round(inTransit * 0.8)),
-      reservedStock:
-        baseline?.reservedStock ?? Math.max(1, Math.round(reservedStock * 0.91)),
-      avgLeadTimeDays: baseline?.avgLeadTimeDays ?? avgLeadTimeDays + 1,
-    };
+    const hasBaseline = Boolean(baseline);
+    const prior = hasBaseline
+      ? {
+          totalSkus: baseline!.totalSkus ?? totalSkus,
+          stockOnHand: baseline!.stockOnHand ?? stockOnHand,
+          inventoryValue: baseline!.inventoryValue ?? inventoryValue,
+          lowStock: baseline!.lowStock ?? lowStock,
+          outOfStock: baseline!.outOfStock ?? outOfStock,
+          inTransit: baseline!.inTransit ?? inTransit,
+          reservedStock: baseline!.reservedStock ?? reservedStock,
+          avgLeadTimeDays: baseline!.avgLeadTimeDays ?? avgLeadTimeDays,
+        }
+      : null;
 
     const statusPool = [
       { key: "Available", label: "Available", count: availableUnits, color: "#27AE60" },
@@ -215,7 +217,9 @@ export const getInventoryManagementSummary = async (
     const excessStock = products.filter(
       (p) => p.stockStatus === "Overstock",
     ).length;
-    const leadDelta = round1(avgLeadTimeDays - prior.avgLeadTimeDays);
+    const leadDelta = prior
+      ? round1(avgLeadTimeDays - prior.avgLeadTimeDays)
+      : 0;
 
     const scooterDemandBoost = Math.max(
       8,
@@ -394,22 +398,31 @@ export const getInventoryManagementSummary = async (
     res.json({
       kpis: {
         totalSkus,
-        totalSkusGrowthPct: percentage(totalSkus, prior.totalSkus),
+        totalSkusGrowthPct: prior
+          ? percentage(totalSkus, prior.totalSkus)
+          : null,
         stockOnHand,
-        stockOnHandGrowthPct: percentage(stockOnHand, prior.stockOnHand),
+        stockOnHandGrowthPct: prior
+          ? percentage(stockOnHand, prior.stockOnHand)
+          : null,
         inventoryValue,
-        inventoryValueGrowthPct: percentage(
-          inventoryValue,
-          prior.inventoryValue,
-        ),
+        inventoryValueGrowthPct: prior
+          ? percentage(inventoryValue, prior.inventoryValue)
+          : null,
         lowStock,
-        lowStockGrowthPct: percentage(lowStock, prior.lowStock),
+        lowStockGrowthPct: prior ? percentage(lowStock, prior.lowStock) : null,
         outOfStock,
-        outOfStockGrowthPct: percentage(outOfStock, prior.outOfStock),
+        outOfStockGrowthPct: prior
+          ? percentage(outOfStock, prior.outOfStock)
+          : null,
         inTransit,
-        inTransitGrowthPct: percentage(inTransit, prior.inTransit),
+        inTransitGrowthPct: prior
+          ? percentage(inTransit, prior.inTransit)
+          : null,
         reservedStock,
-        reservedStockGrowthPct: percentage(reservedStock, prior.reservedStock),
+        reservedStockGrowthPct: prior
+          ? percentage(reservedStock, prior.reservedStock)
+          : null,
       },
       chartSeries,
       forecastInsights: {

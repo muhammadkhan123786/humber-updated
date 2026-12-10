@@ -21,6 +21,7 @@ const PAGE_SIZE = 10;
 export default function SalesManagement() {
   const [selectedSource, setSelectedSource] = useState("all");
   const [selectedStatus, setSelectedStatus] = useState("all");
+  const [dateRange, setDateRange] = useState("7");
   const [searchTerm, setSearchTerm] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
@@ -50,6 +51,7 @@ export default function SalesManagement() {
         source: selectedSource,
         status: selectedStatus,
         search: searchTerm,
+        days: dateRange,
         page: currentPage,
         limit: PAGE_SIZE,
       });
@@ -62,7 +64,7 @@ export default function SalesManagement() {
     } finally {
       setLoading(false);
     }
-  }, [selectedSource, selectedStatus, searchTerm, currentPage]);
+  }, [selectedSource, selectedStatus, searchTerm, dateRange, currentPage]);
 
   useEffect(() => {
     fetchSummary();
@@ -82,6 +84,11 @@ export default function SalesManagement() {
 
   const handleStatusChange = (value: string) => {
     setSelectedStatus(value);
+    setCurrentPage(1);
+  };
+
+  const handleDateRangeChange = (value: string) => {
+    setDateRange(value);
     setCurrentPage(1);
   };
 
@@ -195,6 +202,8 @@ export default function SalesManagement() {
                 onSourceChange={handleSourceChange}
                 selectedStatus={selectedStatus}
                 onStatusChange={handleStatusChange}
+                dateRange={dateRange}
+                onDateRangeChange={handleDateRangeChange}
                 onCreateOrder={() =>
                   toast.message("Create order uses Register flow / API next")
                 }

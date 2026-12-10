@@ -60,7 +60,10 @@ export default function LoginPage() {
       if (result.user.technicianId) {
         localStorage.setItem('technicianId', result.user.technicianId);
       }
-      
+      if (result.user.driverId) {
+        localStorage.setItem('driverId', result.user.driverId);
+      }
+
       if (result.user.role) {
         if (result.user.role === 'Admin') {
           localStorage.setItem('roleId', JSON.stringify(1));
@@ -71,12 +74,25 @@ export default function LoginPage() {
         else if (result.user.role === 'Customer') {
           localStorage.setItem('roleId', JSON.stringify(3));
         }
+        else if (result.user.role === 'Driver') {
+          // Drivers use dashboard GPS share; keep a role marker for guards.
+          localStorage.setItem('roleId', JSON.stringify(4));
+        }
       }
       if (result.token) {
         localStorage.setItem('token', result.token);
       }
 
-      router.push('/dashboard');
+      const role = result.user?.role;
+      if (role === 'Technician') {
+        router.push('/dashboard');
+      } else if (role === 'Customer') {
+        router.push('/dashboard/customerDashboard');
+      } else if (role === 'Driver') {
+        router.push('/dashboard/riders');
+      } else {
+        router.push('/dashboard');
+      }
     } catch (error) {
       console.error('Login error:', error);
       toast.error('Did Not Connect the Server');

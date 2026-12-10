@@ -180,40 +180,40 @@ export const technicianJobsController = async (
       // ticket
       {
         $lookup: {
-          from: "customerTicketBase",
+          from: "customerticketbases",
           localField: "ticketId",
           foreignField: "_id",
           as: "ticket",
         },
       },
-      { $unwind: "$ticket" },
+      { $unwind: { path: "$ticket", preserveNullAndEmptyArrays: true } },
 
       // customer
       {
         $lookup: {
-          from: "CustomerBase",
+          from: "customerbases",
           localField: "customerId",
           foreignField: "_id",
           as: "customer",
         },
       },
-      { $unwind: "$customer" },
+      { $unwind: { path: "$customer", preserveNullAndEmptyArrays: true } },
 
       // person
       {
         $lookup: {
-          from: "persons",
+          from: "people",
           localField: "customer.personId",
           foreignField: "_id",
           as: "person",
         },
       },
-      { $unwind: "$person" },
+      { $unwind: { path: "$person", preserveNullAndEmptyArrays: true } },
 
-      // vehicle
+      // vehicle (customer vehicles in this app)
       {
         $lookup: {
-          from: "vehicles",
+          from: "customervehiclemodels",
           localField: "ticket.vehicleId",
           foreignField: "_id",
           as: "vehicle",
@@ -228,6 +228,7 @@ export const technicianJobsController = async (
         },
       },
       { $unwind: { path: "$vehicle", preserveNullAndEmptyArrays: true } },
+      { $unwind: { path: "$address", preserveNullAndEmptyArrays: true } },
     ];
 
     // 🔎 Nested Search

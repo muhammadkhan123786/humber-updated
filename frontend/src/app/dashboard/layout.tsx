@@ -15,6 +15,7 @@ import {
 import { getRoleBaseNavBarLinks } from "@/lib/UtilsFns";
 import { Button } from "@/components/form/CustomButton";
 import { useCurrencyStore } from "@/stores/currency.store";
+import RiderLiveLocationShare from "@/components/rider/RiderLiveLocationShare";
 
 interface NavItem {
   _id: string;
@@ -30,10 +31,42 @@ interface LayoutProps {
   onLogout?: () => void;
 }
 
-function isPathActive(pathname: string, href: string) {
-  if (!href || href === "#") return false;
-  if (pathname === href) return true;
-  return href !== "/" && pathname.startsWith(`${href}/`);
+function normalizePath(path: string) {
+  if (!path || path === "#") return "";
+  const bare = path.split("?")[0].split("#")[0];
+  if (bare.length > 1 && bare.endsWith("/")) return bare.slice(0, -1);
+  return bare;
+}
+
+/**
+ * One active leaf only among siblings.
+ * Prefer exact href; otherwise the longest prefix match (so parent routes
+ * like /inventory-dashboard do not stay lit on /inventory-dashboard/product-catalog).
+ */
+function resolveActiveHref(pathname: string, items: NavItem[]): string | null {
+  const path = normalizePath(pathname);
+  if (!path) return null;
+
+  const candidates = items
+    .map((item) => normalizePath(item.href))
+    .filter((href) => href && href !== "#");
+
+  const exact = candidates.find((href) => href === path);
+  if (exact) return exact;
+
+  // Bare dashboard home must never prefix-match child routes.
+  const prefixMatches = candidates
+    .filter(
+      (href) => href !== "/dashboard" && path.startsWith(`${href}/`),
+    )
+    .sort((a, b) => b.length - a.length);
+
+  return prefixMatches[0] ?? null;
+}
+
+function itemMatchesQuery(item: NavItem, q: string) {
+  const haystack = `${item.label} ${item.href}`.toLowerCase();
+  return q.split(/\s+/).every((token) => haystack.includes(token));
 }
 
 function filterNavItems(items: NavItem[], query: string): NavItem[] {
@@ -42,17 +75,31 @@ function filterNavItems(items: NavItem[], query: string): NavItem[] {
 
   return items
     .map((item) => {
-      const labelMatch = item.label.toLowerCase().includes(q);
+      const parentMatch = itemMatchesQuery(item, q);
       const filteredSubs =
-        item.subItems?.filter((sub) =>
-          sub.label.toLowerCase().includes(q),
-        ) ?? [];
+        item.subItems?.filter((sub) => itemMatchesQuery(sub, q)) ?? [];
 
-      if (labelMatch) return item;
+      if (parentMatch && item.subItems?.length) {
+        // Parent matched: keep full section so users can browse children.
+        return item;
+      }
+      if (parentMatch) return item;
       if (filteredSubs.length) return { ...item, subItems: filteredSubs };
       return null;
     })
     .filter(Boolean) as NavItem[];
+}
+
+function findActiveParentId(items: NavItem[], pathname: string): string | null {
+  const path = normalizePath(pathname);
+  for (const item of items) {
+    if (item.subItems?.length) {
+      if (resolveActiveHref(path, item.subItems)) return item._id;
+    } else if (normalizePath(item.href) === path) {
+      return item._id;
+    }
+  }
+  return null;
 }
 
 export default function Layout({ children, onLogout }: LayoutProps) {
@@ -127,23 +174,22 @@ export default function Layout({ children, onLogout }: LayoutProps) {
 
   const isMenuSearching = menuSearch.trim().length > 0;
 
+  // Accordion: while searching open only matches; otherwise only the active section.
   useEffect(() => {
     if (!navBarLinks.length) return;
-    setExpandedMenus((prev) => {
-      const next = { ...prev };
-      navBarLinks.forEach((item) => {
-        const routeActive = item.subItems?.some(
-          (sub) => isPathActive(pathname, sub.href) || pathname === sub.href,
-        );
-        if (routeActive) next[item._id] = true;
+
+    const next: Record<string, boolean> = {};
+
+    if (isMenuSearching) {
+      filteredLinks.forEach((item) => {
+        if (item.subItems?.length) next[item._id] = true;
       });
-      if (isMenuSearching) {
-        filteredLinks.forEach((item) => {
-          if (item.subItems?.length) next[item._id] = true;
-        });
-      }
-      return next;
-    });
+    } else {
+      const activeParentId = findActiveParentId(navBarLinks, pathname);
+      if (activeParentId) next[activeParentId] = true;
+    }
+
+    setExpandedMenus(next);
   }, [pathname, navBarLinks, isMenuSearching, filteredLinks]);
 
   const handleLogout = () => {
@@ -155,7 +201,14 @@ export default function Layout({ children, onLogout }: LayoutProps) {
   };
 
   const toggleMenu = (id: string) => {
-    setExpandedMenus((prev) => ({ ...prev, [id]: !prev[id] }));
+    setExpandedMenus((prev) => {
+      const opening = !prev[id];
+      if (!opening) return { ...prev, [id]: false };
+      // Accordion on manual open: close other sections.
+      const next: Record<string, boolean> = {};
+      next[id] = true;
+      return next;
+    });
   };
 
   if (isCheckingAuth || !isAuthenticated) {
@@ -169,18 +222,27 @@ export default function Layout({ children, onLogout }: LayoutProps) {
     );
   }
 
-  const renderLeaf = (item: NavItem, isMobile: boolean) => {
+  const renderLeaf = (
+    item: NavItem,
+    isMobile: boolean,
+    activeHref: string | null,
+  ) => {
     const Icon = item.icon;
-    const active = isPathActive(pathname, item.href) || pathname === item.href;
+    const active =
+      Boolean(activeHref) && normalizePath(item.href) === activeHref;
 
     return (
       <Link
         key={item._id}
         href={item.href}
         title={item.label}
-        onClick={() => isMobile && setSidebarOpen(false)}
+        aria-current={active ? "page" : undefined}
+        onClick={() => {
+          if (menuSearch) setMenuSearch("");
+          if (isMobile) setSidebarOpen(false);
+        }}
         className={[
-          "group relative flex items-center gap-3 rounded-xl px-2.5 py-2.5 text-sm transition-all duration-200",
+          "group relative flex items-center gap-3 rounded-xl px-2.5 py-2.5 text-sm transition-all duration-200 outline-none",
           active
             ? "bg-linear-to-r from-[#4F39F6] to-[#9810FA] text-white shadow-md shadow-[#4F39F6]/25"
             : "text-slate-600 hover:bg-slate-100/90 hover:text-slate-900",
@@ -214,18 +276,21 @@ export default function Layout({ children, onLogout }: LayoutProps) {
     );
   };
 
+  const topLevelActiveHref = resolveActiveHref(pathname, filteredLinks);
+
   const renderNavItem = (item: NavItem, isMobile = false) => {
     const Icon = item.icon;
     const hasSubItems = Boolean(item.subItems?.length);
     const isOpen = Boolean(expandedMenus[item._id]);
-    const sectionActive = item.subItems?.some(
-      (sub) => isPathActive(pathname, sub.href) || pathname === sub.href,
-    );
+    const sectionActiveHref = item.subItems?.length
+      ? resolveActiveHref(pathname, item.subItems)
+      : null;
+    const sectionActive = Boolean(sectionActiveHref);
 
     if (!hasSubItems) {
       return (
         <div key={item._id} className="mb-0.5">
-          {renderLeaf(item, isMobile)}
+          {renderLeaf(item, isMobile, topLevelActiveHref)}
         </div>
       );
     }
@@ -270,7 +335,9 @@ export default function Layout({ children, onLogout }: LayoutProps) {
               className="overflow-hidden"
             >
               <div className="ml-6 mr-1.5 space-y-0.5 border-l border-slate-200/90 pb-2 pl-2">
-                {item.subItems?.map((sub) => renderLeaf(sub, isMobile))}
+                {item.subItems?.map((sub) =>
+                  renderLeaf(sub, isMobile, sectionActiveHref),
+                )}
               </div>
             </motion.div>
           ) : null}
@@ -383,6 +450,7 @@ export default function Layout({ children, onLogout }: LayoutProps) {
 
   return (
     <div className="relative flex min-h-screen bg-slate-100">
+      <RiderLiveLocationShare />
       {sidebarOpen ? (
         <button
           type="button"

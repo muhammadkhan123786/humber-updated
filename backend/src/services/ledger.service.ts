@@ -283,7 +283,7 @@ export const getAllSupplierBalances = async (): Promise<SupplierBalance[]> => {
       },
     },
     {
-      $unwind: { path: "$supplier" },
+      $unwind: { path: "$supplier", preserveNullAndEmptyArrays: true },
     },
     // {
     //   $unwind: { path: "$supplier", preserveNullAndEmpty: true },
