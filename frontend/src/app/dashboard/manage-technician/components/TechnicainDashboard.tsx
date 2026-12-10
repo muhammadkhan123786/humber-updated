@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Plus,
@@ -174,6 +175,7 @@ function StarRating({ value }: { value: number }) {
 const PAGE_SIZE = 5;
 
 const TechnicianDashboard = () => {
+  const router = useRouter();
   const [technicians, setTechnicians] = useState<any[]>([]);
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [loading, setLoading] = useState(true);
@@ -891,10 +893,7 @@ const TechnicianDashboard = () => {
             </button>
             <button
               type="button"
-              onClick={() => {
-                setSelectedTechnician(null);
-                setIsModalOpen(true);
-              }}
+              onClick={() => router.push("/dashboard/technician-assignment")}
               className="inline-flex h-11 items-center gap-2 rounded-xl bg-linear-to-r from-[#4F39F6] to-[#9810FA] px-4 text-sm font-bold text-white shadow-md"
             >
               <Plus size={16} /> Assign Job
