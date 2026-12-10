@@ -88,6 +88,34 @@ export const orderService = {
     return data.find((o) => o.id === id) || null;
   },
 
+  async createOrder(payload: {
+    customerName: string;
+    customerEmail: string;
+    customerPhone?: string;
+    source?: string;
+    paymentStatus?: string;
+    fulfillmentStatus?: string;
+    addressLine1?: string;
+    addressLine2?: string;
+    city?: string;
+    postcode?: string;
+    country?: string;
+    driverName?: string;
+    items: { name: string; quantity: number; price: number }[];
+  }): Promise<Order> {
+    const res = await fetch(`${API_BASE}/sales-management/orders`, {
+      method: "POST",
+      headers: authHeaders(),
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.message || "Failed to create order");
+    }
+    const json = await res.json();
+    return normalizeOrder(json.data);
+  },
+
   async updateOrder(id: string, orderData: Partial<Order>): Promise<Order> {
     const res = await fetch(`${API_BASE}/sales-management/orders/${id}`, {
       method: "PUT",

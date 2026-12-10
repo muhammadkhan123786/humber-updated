@@ -67,6 +67,29 @@ export const parseNestedFormData = (
 
     convertValues(parsedBody);
 
+    // Convert objects whose keys are all numeric indexes into arrays
+    // e.g. availbilitiesIds: { "0": "...", "1": "..." } → ["...", "..."]
+    const toArrays = (obj: any) => {
+      if (!obj || typeof obj !== "object" || Array.isArray(obj)) return;
+      Object.keys(obj).forEach((key) => {
+        const val = obj[key];
+        if (val && typeof val === "object" && !Array.isArray(val)) {
+          const keys = Object.keys(val);
+          if (
+            keys.length > 0 &&
+            keys.every((k) => /^\d+$/.test(k))
+          ) {
+            obj[key] = keys
+              .sort((a, b) => Number(a) - Number(b))
+              .map((k) => val[k]);
+          } else {
+            toArrays(val);
+          }
+        }
+      });
+    };
+    toArrays(parsedBody);
+
     // Update req.body
     req.body = parsedBody;
 

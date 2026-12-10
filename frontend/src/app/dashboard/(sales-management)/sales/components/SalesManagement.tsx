@@ -6,6 +6,7 @@ import { Header } from "./Sales/Header";
 import { Filters } from "./Sales/Filters";
 import { OrderTable } from "./Sales/OrderTable";
 import { EditOrderDialog } from "./Sales/EditOrderDialog";
+import { CreateOrderDialog } from "./Sales/CreateOrderDialog";
 import { AssignDriverDialog } from "./Sales/AssignDriverDialog";
 import CourierLabelDialog from "./Sales/CourierLabelDialog";
 import { SalesKpiCards } from "./Sales/SalesKpiCards";
@@ -29,6 +30,7 @@ export default function SalesManagement() {
   const [showLabelDialog, setShowLabelDialog] = useState(false);
   const [showDriverDialog, setShowDriverDialog] = useState(false);
   const [showEditDialog, setShowEditDialog] = useState(false);
+  const [showCreateDialog, setShowCreateDialog] = useState(false);
   const [selectedDriverId, setSelectedDriverId] = useState("");
   const [orders, setOrders] = useState<Order[]>([]);
   const [totalOrders, setTotalOrders] = useState(0);
@@ -156,6 +158,26 @@ export default function SalesManagement() {
     }
   };
 
+  const handleCreateOrder = async (payload: {
+    customerName: string;
+    customerEmail: string;
+    customerPhone?: string;
+    source: string;
+    paymentStatus: string;
+    fulfillmentStatus: string;
+    addressLine1: string;
+    addressLine2?: string;
+    city: string;
+    postcode: string;
+    country: string;
+    items: { name: string; quantity: number; price: number }[];
+  }) => {
+    await orderService.createOrder(payload);
+    toast.success("Order created successfully");
+    setCurrentPage(1);
+    await refreshAll();
+  };
+
   const showingFrom =
     totalOrders === 0 ? 0 : (currentPage - 1) * PAGE_SIZE + 1;
   const showingTo = Math.min(currentPage * PAGE_SIZE, totalOrders);
@@ -204,9 +226,7 @@ export default function SalesManagement() {
                 onStatusChange={handleStatusChange}
                 dateRange={dateRange}
                 onDateRangeChange={handleDateRangeChange}
-                onCreateOrder={() =>
-                  toast.message("Create order uses Register flow / API next")
-                }
+                onCreateOrder={() => setShowCreateDialog(true)}
                 onExport={() =>
                   toast.message("Export uses current filtered list")
                 }
@@ -282,6 +302,12 @@ export default function SalesManagement() {
         onClose={() => setShowEditDialog(false)}
         order={selectedOrder}
         onSave={handleEditOrderSave}
+      />
+
+      <CreateOrderDialog
+        open={showCreateDialog}
+        onClose={() => setShowCreateDialog(false)}
+        onCreate={handleCreateOrder}
       />
     </div>
   );

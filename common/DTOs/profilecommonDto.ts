@@ -27,5 +27,5 @@ export interface commonProfileDto extends basicCommonInfoDto {
   isActive?: boolean;
   isDeleted?: boolean;
   isDefault?: boolean;
-  role?: "Admin" | "Technician" | "Customer";
+  role?: "Admin" | "Technician" | "Customer" | "Driver";
 }

@@ -53,11 +53,37 @@ export const genericProfileIdsMiddleware = <T extends Document & { accountId?: T
                 return;
             }
             //new create account 
+            if (!body?.contact?.emailId) {
+                return res.status(400).json({
+                    message:
+                        "Contact email is required (nested form fields may not have been parsed)",
+                });
+            }
+            if (!body?.person?.firstName) {
+                return res.status(400).json({
+                    message: "Person first name is required",
+                });
+            }
+            if (!body?.address?.address) {
+                return res.status(400).json({
+                    message: "Address is required",
+                });
+            }
+
             if (isAccountCreate) {
                 const existingUser = await User.findOne({ email: body.contact.emailId });
                 if (existingUser) return res.status(409).json({ message: "User already exists with this email" });
                 // Role assignment (backend controlled)
-                const role = body.role ?? (req.originalUrl.includes("Technician") ? "Technician" : req.originalUrl.includes("Admin") ? "Admin" : "Customer");
+                const url = String(req.originalUrl || req.baseUrl || "").toLowerCase();
+                const role =
+                    body.role ??
+                    (url.includes("technician")
+                        ? "Technician"
+                        : url.includes("admin")
+                          ? "Admin"
+                          : url.includes("rider")
+                            ? "Driver"
+                            : "Customer");
 
                 const user = await User.create({
                     email: body.contact.emailId,
@@ -70,7 +96,11 @@ export const genericProfileIdsMiddleware = <T extends Document & { accountId?: T
             // Create Person, Contact, Address
             const person = await Person.create(body.person);
             const contact = await Contact.create(body.contact);
-            const address = await Address.create(body.address);
+            const addressPayload: any = {
+                ...body.address,
+                userId: body.address.userId || req.body.userId || req.body.accountId,
+            };
+            const address = await Address.create(addressPayload);
 
             // Attach IDs to request for controller
             req.body.personId = person._id.toString();
