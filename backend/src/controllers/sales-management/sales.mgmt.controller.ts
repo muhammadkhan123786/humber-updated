@@ -3,6 +3,7 @@ import {
   SalesInventoryAlert,
   SalesMgmtOrder,
 } from "../../models/sales-models/sales.mgmt.order.models";
+import { ProductModal } from "../../models/product.models";
 
 const percentage = (current: number, last: number) => {
   if (last === 0) return current === 0 ? 0 : 100;
@@ -67,12 +68,48 @@ export const getSalesManagementSummary = async (req: Request, res: Response) => 
     const next14End = addDays(todayStart, 14);
 
     const orders = await SalesMgmtOrder.find({ isDeleted: false }).lean();
-    const alerts = await SalesInventoryAlert.find({
+    let alerts = await SalesInventoryAlert.find({
       isDeleted: false,
       isActive: true,
     })
       .sort({ unitsLeft: 1 })
       .lean();
+
+    // Live catalog fallback: build stock alerts from real products when seed alerts are empty.
+    if (!alerts.length) {
+      const products = await ProductModal.find({ isDeleted: { $ne: true } })
+        .select("productName sku attributes")
+        .lean();
+      alerts = products
+        .map((p: any) => {
+          const attrs = Array.isArray(p.attributes) ? p.attributes : [];
+          const qty = attrs.reduce(
+            (s: number, a: any) => s + Number(a?.stock?.stockQuantity || 0),
+            0,
+          );
+          const reorder = Number(attrs[0]?.stock?.reorderPoint || 0);
+          const leadDays = Number(attrs[0]?.stock?.leadTimeDays || 0);
+          const status = String(attrs[0]?.stock?.stockStatus || "").toLowerCase();
+          const isLow =
+            qty <= 0 ||
+            status.includes("low") ||
+            status.includes("out") ||
+            (reorder > 0 && qty <= reorder);
+          if (!isLow) return null;
+          return {
+            _id: p._id,
+            name: p.productName || p.sku || "Product",
+            sku: p.sku || attrs[0]?.sku || "",
+            unitsLeft: qty,
+            leadDays,
+            isActive: true,
+            isDeleted: false,
+          };
+        })
+        .filter(Boolean)
+        .sort((a: any, b: any) => a.unitsLeft - b.unitsLeft)
+        .slice(0, 12) as any[];
+    }
 
     const inRange = (d: Date, start: Date, end: Date) => d >= start && d < end;
 
