@@ -193,8 +193,7 @@ export const getAllSupplierPaymentSummary = async (
           as:           "supplier",
         },
       },
-      // { $unwind: { path: "$supplier", preserveNullAndEmpty: true } },
-      { $unwind: { path: "$supplier" } },
+      { $unwind: { path: "$supplier", preserveNullAndEmptyArrays: true } },
 
       {
         $project: {

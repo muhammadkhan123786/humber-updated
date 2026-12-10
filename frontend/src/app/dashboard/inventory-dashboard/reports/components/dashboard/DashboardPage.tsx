@@ -3,7 +3,6 @@ import { useDashboard } from "@/hooks/reports/useDashboard";
 import { CategoryCard } from "./CategoryCard";
 import { DashboardCharts } from "./DashboardCharts";
 import { Category } from "../../types";
-import { QUICK_STATS as FALLBACK_QUICK_STATS } from "../../constants/categories";
 import { Loader2 } from "lucide-react";
 
 interface DashboardPageProps {
@@ -14,16 +13,7 @@ interface DashboardPageProps {
 export function DashboardPage({ onNavigate, filtered }: DashboardPageProps) {
   const { quickStats, pieData, monthlyChart, isLoading } = useDashboard();
 
-  // Convert quickStats object to array (if it's an object with keys)
-  const quickStatsArray = quickStats
-    ? Object.values(quickStats)
-    : FALLBACK_QUICK_STATS;
-
-  const fallbackPieData = [
-    { name: "In Stock", value: 4829 },
-    { name: "Low Stock", value: 210 },
-    { name: "Out of Stock", value: 38 },
-  ];
+  const quickStatsArray = quickStats ? Object.values(quickStats) : [];
 
   if (isLoading) {
     return (
@@ -61,6 +51,11 @@ export function DashboardPage({ onNavigate, filtered }: DashboardPageProps) {
       <div className="mt-10 mb-10">
         <h2 className="text-base font-bold text-slate-900 mb-3.5">Quick Overview</h2>
         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
+          {quickStatsArray.length === 0 ? (
+            <p className="col-span-full text-sm text-slate-400">
+              No quick stats available yet
+            </p>
+          ) : null}
           {quickStatsArray.map((s: any) => (
             <div
               key={s.label}
@@ -101,7 +96,7 @@ export function DashboardPage({ onNavigate, filtered }: DashboardPageProps) {
 
       {/* Charts */}
       <DashboardCharts
-        pieData={pieData || fallbackPieData}
+        pieData={pieData || []}
         monthlyChart={monthlyChart || []}
       />
     </div>

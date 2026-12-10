@@ -10,6 +10,8 @@ interface FiltersProps {
   onSourceChange: (value: string) => void;
   selectedStatus: string;
   onStatusChange: (value: string) => void;
+  dateRange: string;
+  onDateRangeChange: (value: string) => void;
   onCreateOrder?: () => void;
   onExport?: () => void;
 }
@@ -21,6 +23,8 @@ export const Filters = ({
   onSourceChange,
   selectedStatus,
   onStatusChange,
+  dateRange,
+  onDateRangeChange,
   onCreateOrder,
   onExport,
 }: FiltersProps) => {
@@ -39,7 +43,8 @@ export const Filters = ({
         </div>
 
         <select
-          defaultValue="7"
+          value={dateRange}
+          onChange={(e) => onDateRangeChange(e.target.value)}
           className="h-10 rounded-xl border border-[#E9E4F7] bg-white px-3 text-sm text-slate-700 outline-none focus:border-[#7C3AED] focus:ring-2 focus:ring-[#7C3AED]/20"
         >
           <option value="7">Last 7 Days</option>

@@ -49,12 +49,12 @@ const BLOCK_COLORS = [
 type DashboardSummary = {
   total: { current: number; percentage: number };
   active: { current: number; percentage: number };
-  status: { available: number; busy: number };
+  status: { available: number; busy: number; availableSharePct?: number };
   kpis: {
     activeJobs: number;
     activeJobsPercentage: number;
     avgRating: number;
-    avgRatingPercentage: number;
+    avgRatingPercentage: number | null;
     onTimeCompletion: number;
     onTimeCompletionDeltaPp: number;
     workloadUtilization: number;
@@ -99,8 +99,12 @@ type DashboardSummary = {
   }[];
 };
 
-function pctLabel(n: number | undefined, suffix = "% vs last month") {
-  const v = Number(n ?? 0);
+function pctLabel(
+  n: number | null | undefined,
+  suffix = "% vs last month",
+) {
+  if (n == null || Number.isNaN(Number(n))) return "";
+  const v = Number(n);
   return `${v >= 0 ? "+" : ""}${v}${suffix}`;
 }
 
@@ -437,7 +441,9 @@ const TechnicianDashboard = () => {
           {
             title: "Available Now",
             value: loading ? "…" : summary?.status?.available ?? 0,
-            pct: pctLabel(summary?.active?.percentage),
+            pct: loading
+              ? ""
+              : `${summary?.status?.availableSharePct ?? 0}% of team`,
             icon: UserCheck,
             gradient: "from-emerald-500 to-teal-500",
           },

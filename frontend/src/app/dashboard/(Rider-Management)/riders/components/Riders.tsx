@@ -30,23 +30,26 @@ const Riders = () => {
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [status, setStatus] = useState("All");
 
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const data = await riderMgmtService.getSummary();
-        if (!cancelled) setSummary(data);
-      } catch (error) {
-        console.error(error);
-        if (!cancelled) toast.error("Failed to load rider dashboard");
-      } finally {
-        if (!cancelled) setSummaryLoading(false);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
+  const loadSummary = useCallback(async (silent = false) => {
+    try {
+      if (!silent) setSummaryLoading(true);
+      const data = await riderMgmtService.getSummary();
+      setSummary(data);
+    } catch (error) {
+      console.error(error);
+      if (!silent) toast.error("Failed to load rider dashboard");
+    } finally {
+      setSummaryLoading(false);
+    }
   }, []);
+
+  useEffect(() => {
+    void loadSummary(false);
+    const timer = window.setInterval(() => {
+      void loadSummary(true);
+    }, 10_000);
+    return () => window.clearInterval(timer);
+  }, [loadSummary]);
 
   useEffect(() => {
     const timer = setTimeout(() => {

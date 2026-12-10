@@ -7,6 +7,7 @@ import { customerTicketBase } from "../models/ticket-management-system-models/cu
 import { CustomerTicketStatus } from "../models/ticket-management-system-models/customer.ticket.status.manager.models";
 import { CustomerBase } from "../models/customer.models";
 import { Technicians } from "../models/technician-models/technician.models";
+import { ProductModal } from "../models/product.models";
 import { sendEmailTemplate } from "../utils/sendEmailUtil";
 
 const calculatePercentage = (current = 0, last = 0) => {
@@ -40,6 +41,8 @@ export const saveTicket = async (req: Request, res: Response) => {
       priorityId: req.body.priorityId,
       address: req.body.address || "",
       ticketCode: generatedTicketCode,
+      // Required for dashboard Open Tickets (status-wise counts use this field).
+      ticketStatusId: openStatus._id,
     };
 
     const ticket = await customerTicketBase.create(
@@ -196,18 +199,58 @@ export const getTicketCountByStatus = async (req: Request, res: Response) => {
             { $count: "count" },
           ],
 
-          /* -------- URGENT TICKETS -------- */
+          /* -------- URGENT TICKETS (priority schema field: serviceRequestPrioprity) -------- */
 
           urgentCurrent: [
-            { $match: { priority: "Urgent" } },
+            {
+              $lookup: {
+                from: "servicerequestpriopritymodels",
+                localField: "priorityId",
+                foreignField: "_id",
+                as: "priorityDoc",
+              },
+            },
+            {
+              $unwind: {
+                path: "$priorityDoc",
+                preserveNullAndEmptyArrays: true,
+              },
+            },
+            {
+              $match: {
+                "priorityDoc.serviceRequestPrioprity": {
+                  $regex: /urgent/i,
+                },
+              },
+            },
             { $count: "count" },
           ],
 
           urgentLastMonth: [
             {
               $match: {
-                priority: "Urgent",
                 createdAt: { $gte: startOfLastMonth, $lte: endOfLastMonth },
+              },
+            },
+            {
+              $lookup: {
+                from: "servicerequestpriopritymodels",
+                localField: "priorityId",
+                foreignField: "_id",
+                as: "priorityDoc",
+              },
+            },
+            {
+              $unwind: {
+                path: "$priorityDoc",
+                preserveNullAndEmptyArrays: true,
+              },
+            },
+            {
+              $match: {
+                "priorityDoc.serviceRequestPrioprity": {
+                  $regex: /urgent/i,
+                },
               },
             },
             { $count: "count" },
@@ -240,7 +283,12 @@ export const getTicketCountByStatus = async (req: Request, res: Response) => {
           as: "status",
         },
       },
-      { $unwind: "$status" },
+      {
+        $unwind: {
+          path: "$status",
+          preserveNullAndEmptyArrays: true,
+        },
+      },
       {
         $lookup: {
           from: "customerticketbases",
@@ -301,8 +349,10 @@ export const getTicketCountByStatus = async (req: Request, res: Response) => {
         $project: {
           _id: 0,
           statusId: "$_id",
-          statusCode: "$status.code",
-          statusName: "$status.name",
+          statusCode: { $ifNull: ["$status.code", "UNKNOWN"] },
+          statusName: {
+            $ifNull: ["$status.label", { $ifNull: ["$status.code", "Unknown"] }],
+          },
           current: 1,
           lastMonth: "$lastMonthCount",
           percentage: 1,
@@ -315,9 +365,10 @@ export const getTicketCountByStatus = async (req: Request, res: Response) => {
            COUNTS
         ============================ */
 
-    const [totalCustomer, activeTechnicians] = await Promise.all([
+    const [totalCustomer, activeTechnicians, totalProducts] = await Promise.all([
       CustomerBase.countDocuments({ isDeleted: false }),
       Technicians.countDocuments({ isDeleted: false, isActive: true }),
+      ProductModal.countDocuments({ isDeleted: { $ne: true } }),
     ]);
 
     /* ============================
@@ -349,6 +400,7 @@ export const getTicketCountByStatus = async (req: Request, res: Response) => {
       },
       statusWise,
       totalCustomer,
+      totalProducts,
       activeTechnicians,
     });
   } catch (err) {
@@ -363,7 +415,9 @@ export const getTicketCountByStatus = async (req: Request, res: Response) => {
 //send ticket copy to customer
 interface IPopulatedLabel {
   _id: Types.ObjectId;
-  label: string;
+  label?: string;
+  code?: string;
+  serviceRequestPrioprity?: string;
 }
 
 export const sendTicketDetailsToCustomer = async (
@@ -382,8 +436,14 @@ export const sendTicketDetailsToCustomer = async (
 
     const ticket = await customerTicketBase
       .findOne({ _id: ticketId, isDeleted: false })
-      .populate<{ ticketStatusId: IPopulatedLabel }>("ticketStatusId", "label")
-      .populate<{ priorityId: IPopulatedLabel }>("priorityId", "label")
+      .populate<{ ticketStatusId: IPopulatedLabel }>(
+        "ticketStatusId",
+        "label code",
+      )
+      .populate<{ priorityId: IPopulatedLabel }>(
+        "priorityId",
+        "serviceRequestPrioprity",
+      )
       .populate({
         path: "customerId",
         populate: [
@@ -420,8 +480,8 @@ export const sendTicketDetailsToCustomer = async (
       <p>
         <b>Ticket Code:</b> ${ticket.ticketCode}<br/>
         <b>Issue:</b> ${ticket.issue_Details}<br/>
-        <b>Status:</b> ${ticket.ticketStatusId?.label ?? "Pending"}<br/>
-        <b>Priority:</b> ${ticket.priorityId?.label ?? "Normal"}<br/>
+        <b>Status:</b> ${ticket.ticketStatusId?.label ?? ticket.ticketStatusId?.code ?? "Pending"}<br/>
+        <b>Priority:</b> ${(ticket.priorityId as IPopulatedLabel | undefined)?.serviceRequestPrioprity ?? "Normal"}<br/>
       </p>
 
       <p>Our technician will contact you shortly.</p>

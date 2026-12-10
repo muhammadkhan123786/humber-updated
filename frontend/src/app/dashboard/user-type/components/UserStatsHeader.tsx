@@ -1,13 +1,47 @@
-"use clinet"
-import React from "react";
+"use client";
+import React, { useEffect, useState } from "react";
 import { Users, CheckCircle, UserPlus, ArrowLeft, Plus } from "lucide-react";
-import Link from 'next/link';
+import Link from "next/link";
+import { userService } from "@/services/user.service";
 
 const UserStatsHeader = () => {
+  const [totalUserTypes, setTotalUserTypes] = useState(0);
+  const [activeTypes, setActiveTypes] = useState(0);
+  const [totalUsers, setTotalUsers] = useState(0);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        setLoading(true);
+        const stats = await userService.getStats();
+        if (cancelled) return;
+        const roles = Number(stats?.totalRoles ?? 0);
+        const users = Number(stats?.totalUsers ?? 0);
+        setTotalUserTypes(roles);
+        setActiveTypes(roles);
+        setTotalUsers(users);
+      } catch (err) {
+        console.error(err);
+        if (!cancelled) {
+          setTotalUserTypes(0);
+          setActiveTypes(0);
+          setTotalUsers(0);
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const stats = [
     {
       label: "Total User Types",
-      value: 6,
+      value: loading ? "…" : totalUserTypes,
       icon: <Users className="w-6 h-6 text-white" />,
       iconBg: "bg-blue-600",
       cardBg: "bg-gradient-to-br from-indigo-50 via-indigo-100 to-blue-50",
@@ -15,7 +49,7 @@ const UserStatsHeader = () => {
     },
     {
       label: "Active Types",
-      value: 6,
+      value: loading ? "…" : activeTypes,
       icon: <CheckCircle className="w-6 h-6 text-white" />,
       iconBg: "bg-emerald-500",
       cardBg: "bg-gradient-to-br from-emerald-50 via-green-100 to-teal-50",
@@ -23,7 +57,7 @@ const UserStatsHeader = () => {
     },
     {
       label: "Total Users",
-      value: 10,
+      value: loading ? "…" : totalUsers,
       icon: <UserPlus className="w-6 h-6 text-white" />,
       iconBg: "bg-gradient-to-tr from-purple-600 to-pink-500",
       cardBg: "bg-gradient-to-br from-purple-50 via-purple-100 to-pink-50",

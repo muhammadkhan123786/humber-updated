@@ -6,19 +6,19 @@ export type InvStockStatus =
 
 export interface InvMgmtKpis {
   totalSkus: number;
-  totalSkusGrowthPct: number;
+  totalSkusGrowthPct: number | null;
   stockOnHand: number;
-  stockOnHandGrowthPct: number;
+  stockOnHandGrowthPct: number | null;
   inventoryValue: number;
-  inventoryValueGrowthPct: number;
+  inventoryValueGrowthPct: number | null;
   lowStock: number;
-  lowStockGrowthPct: number;
+  lowStockGrowthPct: number | null;
   outOfStock: number;
-  outOfStockGrowthPct: number;
+  outOfStockGrowthPct: number | null;
   inTransit: number;
-  inTransitGrowthPct: number;
+  inTransitGrowthPct: number | null;
   reservedStock: number;
-  reservedStockGrowthPct: number;
+  reservedStockGrowthPct: number | null;
 }
 
 export interface InvMgmtSummary {

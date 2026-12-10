@@ -460,12 +460,16 @@ export const getTechnicianDashboardSummary = async (
       status: {
         available,
         busy,
+        availableSharePct:
+          totalCurrent > 0
+            ? Math.round((available / totalCurrent) * 100)
+            : 0,
       },
       kpis: {
         activeJobs,
         activeJobsPercentage: percentage(activeJobs, activeJobsLastMonth || 0),
         avgRating,
-        avgRatingPercentage: 0,
+        avgRatingPercentage: null,
         onTimeCompletion: onTimePct,
         onTimeCompletionDeltaPp: onTimePct - onTimePctLast,
         workloadUtilization: avgUtilization,

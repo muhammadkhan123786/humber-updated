@@ -21,19 +21,33 @@ const DashboardHero = () => {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    let cancelled = false;
+
     const fetchStats = async () => {
       try {
-        const response: any = await getAlls("/customer-tickets/ticket-count-status-wise");
-        if (response.success) {
+        const response: any = await getAlls(
+          "/customer-tickets/ticket-count-status-wise",
+        );
+        if (!cancelled && response.success) {
           setData(response);
         }
       } catch (error) {
         console.error("Error fetching dashboard stats:", error);
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     };
-    fetchStats();
+
+    void fetchStats();
+
+    const onFocus = () => {
+      void fetchStats();
+    };
+    window.addEventListener("focus", onFocus);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("focus", onFocus);
+    };
   }, []);
 
   const getDynamicStyles = (code: string) => {
@@ -45,6 +59,12 @@ const DashboardHero = () => {
         icon: Ticket,
         color: "from-[#00B8DB] to-[#00BBA7]",
         bg: "bg-[#F0FDFF]",
+      },
+      PENDING: {
+        title: "Pending",
+        icon: HelpCircle,
+        color: "from-[#4F39F6] to-[#9810FA]",
+        bg: "bg-[#F5F3FF]",
       },
       CLOSED: {
         title: "Closed Tickets",
@@ -63,16 +83,17 @@ const DashboardHero = () => {
         icon: Clock,
         color: "from-[#FF8C00] to-[#FF4500]",
         bg: "bg-[#FFF7ED]",
+      },
+    };
+
+    return (
+      styleMap[statusKey] || {
+        title: code?.replace(/_/g, " ") || "Other Status",
+        icon: HelpCircle,
+        color: "from-[#4F39F6] to-[#9810FA]",
+        bg: "bg-[#F5F3FF]",
       }
-    };
-
-
-    return styleMap[statusKey] || {
-      title: code?.replace(/_/g, " ") || "Other Status",
-      icon: HelpCircle,
-      color: "from-[#4F39F6] to-[#9810FA]",
-      bg: "bg-[#F5F3FF]",
-    };
+    );
   };
 
   if (loading) return <div className="py-8 animate-pulse text-gray-400">Loading Dashboard...</div>;
@@ -96,31 +117,29 @@ const DashboardHero = () => {
       {/* Top Row: Fully Dynamic Status Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
         {data?.statusWise?.map((item: any) => {
-          const ui = getDynamicStyles(item.statusCode);
+          const ui = getDynamicStyles(
+            item.statusCode || item.statusName || "",
+          );
           return (
             <StatCard
-              key={item.statusId}
-              {...({
-                title: ui.title,
-                value: (item.current ?? 0).toString(),
-                percentage: `+${item.percentage || 0}%`,
-                Icon: ui.icon,
-                iconBgColor: ui.color,
-                cardBgColor: ui.bg,
-              } as any)}
+              key={String(item.statusId)}
+              title={ui.title}
+              value={Number(item.current ?? 0)}
+              percentage={`+${Number(item.percentage || 0)}%`}
+              Icon={ui.icon}
+              iconBgColor={ui.color}
+              cardBgColor={ui.bg}
             />
           );
         })}
 
         <StatCard
-          {...({
-            title: "Urgent",
-            value: (data?.summary?.urgentTickets?.current ?? 0).toString(),
-            percentage: `${data?.summary?.urgentTickets?.percentage ?? 0}%`,
-            Icon: AlertCircle,
-            iconBgColor: "from-[#FB64B6] to-[#FF6467]",
-            cardBgColor: "bg-[#FFF1F2]",
-          } as any)}
+          title="Urgent"
+          value={Number(data?.summary?.urgentTickets?.current ?? 0)}
+          percentage={`${Number(data?.summary?.urgentTickets?.percentage ?? 0)}%`}
+          Icon={AlertCircle}
+          iconBgColor="from-[#FB64B6] to-[#FF6467]"
+          cardBgColor="bg-[#FFF1F2]"
         />
       </div>
 

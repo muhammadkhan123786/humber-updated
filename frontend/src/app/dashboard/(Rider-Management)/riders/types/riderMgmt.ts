@@ -127,7 +127,7 @@ export interface RiderMgmtSummary {
   urgentAttention: RiderUrgentItem[];
   recommendations: string[];
   highRiskOrders: RiderHighRiskOrder[];
-  /** Rider id/status from DB; map % positions are static (no live GPS). */
+  /** Live / last-known GPS pins from rider device pings. */
   trackingPins?: {
     riderAutoId: string;
     name: string;
@@ -135,8 +135,12 @@ export interface RiderMgmtSummary {
     liveStatus: RiderLiveStatus;
     pinStatus: string;
     locationLabel: string;
-    topPct: number;
-    leftPct: number;
+    latitude: number;
+    longitude: number;
+    lastLocationAt?: string | Date;
+    accuracyMeters?: number | null;
+    isLive?: boolean;
+    source?: string | null;
   }[];
   meta: { deliveriesTotal: number; deliveriesLast7: number; ridersTotal: number };
 }

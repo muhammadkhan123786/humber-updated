@@ -55,6 +55,7 @@ export const orderService = {
     source?: string;
     search?: string;
     status?: string;
+    days?: string | number;
     page?: number;
     limit?: number;
   }): Promise<{ data: Order[]; total: number; totalPages: number; page: number }> {
@@ -66,6 +67,7 @@ export const orderService = {
     if (filters?.status && filters.status !== "all")
       params.set("status", filters.status);
     if (filters?.search) params.set("search", filters.search);
+    if (filters?.days) params.set("days", String(filters.days));
 
     const res = await fetch(
       `${API_BASE}/sales-management/orders?${params.toString()}`,

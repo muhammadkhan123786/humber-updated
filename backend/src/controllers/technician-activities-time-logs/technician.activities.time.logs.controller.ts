@@ -309,7 +309,7 @@ export const getTechnicianDashboard = async ({
         as: "adminJob",
       },
     },
-    { $unwind: "$adminJob" },
+    { $unwind: { path: "$adminJob", preserveNullAndEmptyArrays: true } },
 
     // 🔹 Search by jobId
     ...(search
@@ -331,7 +331,7 @@ export const getTechnicianDashboard = async ({
         as: "ticket",
       },
     },
-    { $unwind: "$ticket" },
+    { $unwind: { path: "$ticket", preserveNullAndEmptyArrays: true } },
 
     // 🔹 Join Quotation
     {
@@ -342,7 +342,7 @@ export const getTechnicianDashboard = async ({
         as: "quotation",
       },
     },
-    { $unwind: "$quotation" },
+    { $unwind: { path: "$quotation", preserveNullAndEmptyArrays: true } },
 
     // 🔹 Join Activities
     {
