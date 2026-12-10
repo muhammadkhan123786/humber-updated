@@ -25,9 +25,10 @@ export const getAllRiders = async (req: AuthRequest, res: Response) => {
       isDeleted: false,
     };
 
-    // ✅ Multi-tenant filter
-    if (req.user?.id) {
-      queryFilters.accountId = new Types.ObjectId(req.user.id);
+    // Optional tenant filter only when explicitly requested (query accountId).
+    // Default list shows all non-deleted riders so ops dashboards match /riders/available.
+    if (req.query.accountId) {
+      queryFilters.accountId = new Types.ObjectId(String(req.query.accountId));
     }
 
     // ✅ Multi-field search

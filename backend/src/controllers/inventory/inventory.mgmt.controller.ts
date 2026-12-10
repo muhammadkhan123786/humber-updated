@@ -7,9 +7,9 @@ import {
   InvMgmtJourneyStep,
   InvMgmtKpiBaseline,
   InvMgmtMovement,
-  InvMgmtProduct,
   InvMgmtWarehouse,
 } from "../../models/inventory/inventory.mgmt.models";
+import { ProductModal } from "../../models/product.models";
 
 const percentage = (current: number, last: number) => {
   if (last === 0) return current === 0 ? 0 : 100;
@@ -20,7 +20,127 @@ const round1 = (n: number) => Math.round(n * 10) / 10;
 
 const money = (n: number) => Math.round(n * 100) / 100;
 
-function mapProduct(p: any) {
+type InvRow = {
+  _id: any;
+  sku: string;
+  name: string;
+  category: string;
+  warehouse: string;
+  binLocation: string;
+  barcode: string;
+  serialNo: string;
+  batchCode: string;
+  stockQty: number;
+  reservedQty: number;
+  inboundQty: number;
+  inTransitQty: number;
+  damagedQty: number;
+  quarantineQty: number;
+  reorderPoint: number;
+  unitCost: number;
+  daysLeft: number;
+  leadTimeDays: number;
+  lastScanAt: Date | null;
+  stockStatus: string;
+  aiRecommendation: string;
+  imageEmoji: string;
+  isFeatured?: boolean;
+};
+
+function normalizeStockStatus(
+  raw: string | undefined,
+  qty: number,
+  reorderPoint: number,
+  maxStockLevel: number,
+): string {
+  const key = String(raw || "")
+    .toLowerCase()
+    .replace(/\s+/g, "-");
+  if (key === "out-of-stock" || qty <= 0) return "Out of Stock";
+  if (key === "low-stock" || (reorderPoint > 0 && qty <= reorderPoint))
+    return "Low Stock";
+  if (key === "overstock" || (maxStockLevel > 0 && qty >= maxStockLevel))
+    return "Overstock";
+  if (key === "in-stock" || key === "available") return "In Stock";
+  if (qty <= 0) return "Out of Stock";
+  if (reorderPoint > 0 && qty <= reorderPoint) return "Low Stock";
+  return "In Stock";
+}
+
+function aiForStatus(status: string): string {
+  if (status === "Out of Stock" || status === "Low Stock") return "Reorder";
+  if (status === "Overstock") return "Excess";
+  return "Monitor";
+}
+
+/** Map live Product (+ attributes) docs into InvMgmt-shaped rows. */
+function mapLiveProducts(docs: any[]): InvRow[] {
+  return docs.map((p) => {
+    const attrs = Array.isArray(p.attributes) ? p.attributes : [];
+    const stockQty = attrs.reduce(
+      (s: number, a: any) => s + Number(a?.stock?.stockQuantity || 0),
+      0,
+    );
+    const primary = attrs[0] || {};
+    const stock = primary.stock || {};
+    const pricing = Array.isArray(primary.pricing) ? primary.pricing[0] : null;
+    const reorderPoint = Number(stock.reorderPoint || 0);
+    const maxStockLevel = Number(stock.maxStockLevel || 0);
+    const leadTimeDays = Number(stock.leadTimeDays || 0);
+    const unitCost = Number(pricing?.costPrice || 0);
+    const stockStatus = normalizeStockStatus(
+      stock.stockStatus,
+      stockQty,
+      reorderPoint,
+      maxStockLevel,
+    );
+    const categoryName =
+      p.categoryId?.categoryName ||
+      p.brand ||
+      p.manufacturer ||
+      "Uncategorized";
+    const warehouse =
+      stock.stockLocation ||
+      stock.warehouseName ||
+      (stock.warehouseId?.name ? String(stock.warehouseId.name) : "") ||
+      "Main Warehouse";
+    const daysLeft =
+      reorderPoint > 0 && stockQty > 0
+        ? Math.max(1, Math.round((stockQty / Math.max(1, reorderPoint)) * 14))
+        : stockQty > 0
+          ? 30
+          : 0;
+
+    return {
+      _id: p._id,
+      sku: p.sku || primary.sku || "",
+      name: p.productName || p.name || "Unnamed product",
+      category: categoryName,
+      warehouse,
+      binLocation: stock.binLocation || "",
+      barcode: p.barcode || "",
+      serialNo: "",
+      batchCode: "",
+      stockQty,
+      reservedQty: 0,
+      inboundQty: 0,
+      inTransitQty: 0,
+      damagedQty: 0,
+      quarantineQty: 0,
+      reorderPoint,
+      unitCost,
+      daysLeft,
+      leadTimeDays,
+      lastScanAt: p.updatedAt || null,
+      stockStatus,
+      aiRecommendation: aiForStatus(stockStatus),
+      imageEmoji: "📦",
+      isFeatured: Boolean(stock.featured),
+    };
+  });
+}
+
+function mapProduct(p: InvRow) {
   return {
     id: String(p._id),
     sku: p.sku,
@@ -48,6 +168,13 @@ function mapProduct(p: any) {
   };
 }
 
+async function loadLiveInventoryRows(): Promise<InvRow[]> {
+  const docs = await ProductModal.find({ isDeleted: { $ne: true } })
+    .populate({ path: "categoryId", select: "categoryName" })
+    .lean();
+  return mapLiveProducts(docs);
+}
+
 export const getInventoryManagementSummary = async (
   _req: Request,
   res: Response,
@@ -55,7 +182,7 @@ export const getInventoryManagementSummary = async (
   try {
     const [products, demand, warehouses, movements, journeySteps, baseline] =
       await Promise.all([
-        InvMgmtProduct.find({ isDeleted: false }).lean(),
+        loadLiveInventoryRows(),
         InvMgmtDemand.find({ isDeleted: false }).sort({ dayOffset: 1 }).lean(),
         InvMgmtWarehouse.find({ isDeleted: false }).sort({ name: 1 }).lean(),
         InvMgmtMovement.find({ isDeleted: false })
@@ -243,33 +370,35 @@ export const getInventoryManagementSummary = async (
         id: "reorder",
         tone: "danger",
         title: "Reorder Now",
-        detail: `${predictedStockouts} SKUs will run out in ≤ 7 days`,
+        detail: `${predictedStockouts} SKUs at or below reorder point`,
       },
       {
         id: "excess",
         tone: "warning",
         title: "Excess Stock",
-        detail: `${excessStock} SKUs sitting above 90 days cover`,
+        detail: `${excessStock || overstock} SKUs marked overstock`,
       },
       {
         id: "dead",
         tone: "info",
         title: "Dead Stock",
-        detail: `${deadStock} SKUs with no movement this quarter`,
+        detail: `${deadStock} SKUs with extended cover estimate`,
       },
       {
         id: "seasonal",
         tone: "success",
-        title: "Seasonal Demand",
-        detail: `Mobility Scooters likely ↑ ${scooterDemandBoost}%`,
+        title: "Catalog Health",
+        detail: `${totalSkus} live products · ${availableUnits} units on hand`,
       },
       {
         id: "lead",
         tone: "info",
         title: "Supplier Lead Time",
-        detail: `Avg. ${avgLeadTimeDays} days (${
-          leadDelta <= 0 ? "↓" : "↑"
-        } ${Math.abs(leadDelta)} day vs last period)`,
+        detail: `Avg. ${avgLeadTimeDays} days${
+          prior
+            ? ` (${leadDelta <= 0 ? "↓" : "↑"} ${Math.abs(leadDelta)} day vs last period)`
+            : ""
+        }`,
       },
     ];
 
@@ -288,7 +417,6 @@ export const getInventoryManagementSummary = async (
       products[0] ||
       null;
 
-    // Journey from DB; enrich live fields from featured product where relevant
     let journey = journeySteps.map((s) => ({
       key: s.key,
       label: s.label,
@@ -302,14 +430,16 @@ export const getInventoryManagementSummary = async (
         {
           key: "po",
           label: "Purchase Order",
-          detail: `PO-${7800 + reorderNeeded}`,
+          detail: reorderNeeded
+            ? `${reorderNeeded} SKUs need reorder`
+            : "No open reorder queue",
           status: "done",
           icon: "check",
         },
         {
           key: "delivered",
-          label: "Delivered",
-          detail: "-",
+          label: "In Catalog",
+          detail: `${totalSkus} products`,
           status: "done",
           icon: "check",
         },
@@ -335,7 +465,8 @@ export const getInventoryManagementSummary = async (
         if (step.key === "qc") {
           return {
             ...step,
-            detail: (featured.quarantineQty || 0) > 0 ? "In QC" : step.detail || "Passed",
+            detail:
+              (featured.quarantineQty || 0) > 0 ? "In QC" : step.detail || "Passed",
           };
         }
         if (step.key === "transit" && featured.inTransitQty > 0) {
@@ -347,6 +478,10 @@ export const getInventoryManagementSummary = async (
         return step;
       });
     }
+
+    const warehouseNamesFromProducts = Array.from(
+      new Set(products.map((p) => p.warehouse).filter(Boolean)),
+    );
 
     const warehouseRows =
       warehouses.length > 0
@@ -360,7 +495,10 @@ export const getInventoryManagementSummary = async (
             stockOnHand: w.stockOnHand ?? 0,
             capacityPct: w.capacityPct,
           }))
-        : INV_WAREHOUSES.map((name) => {
+        : (warehouseNamesFromProducts.length
+            ? warehouseNamesFromProducts
+            : [...INV_WAREHOUSES]
+          ).map((name) => {
             const list = products.filter((p) => p.warehouse === name);
             const soh = list.reduce((s, p) => s + (p.stockQty || 0), 0);
             return {
@@ -368,10 +506,10 @@ export const getInventoryManagementSummary = async (
               code: INV_WAREHOUSE_CODES[name] || name.slice(0, 2).toUpperCase(),
               skuCount: list.length,
               stockOnHand: soh,
-              capacityPct: Math.min(
-                100,
-                Math.round((soh / Math.max(1, stockOnHand)) * 100) + 15,
-              ),
+              capacityPct:
+                stockOnHand > 0
+                  ? Math.min(100, Math.round((soh / stockOnHand) * 100))
+                  : 0,
             };
           });
 
@@ -457,6 +595,7 @@ export const getInventoryManagementSummary = async (
         productsTotal: totalSkus,
         availableUnits,
         avgLeadTimeDays,
+        source: "products",
         generatedAt: new Date().toISOString(),
       },
     });
@@ -483,56 +622,60 @@ export const getInventoryManagementProducts = async (
 
     const pageNumber = Math.max(1, parseInt(page, 10) || 1);
     const limitNumber = Math.min(100, Math.max(1, parseInt(limit, 10) || 10));
-    const skip = (pageNumber - 1) * limitNumber;
 
-    const match: any = { isDeleted: false };
-    if (status && status.toLowerCase() !== "all") match.stockStatus = status;
-    if (warehouse && warehouse.toLowerCase() !== "all")
-      match.warehouse = warehouse;
-    if (category && category.toLowerCase() !== "all") match.category = category;
+    let rows = await loadLiveInventoryRows();
 
+    if (status && status.toLowerCase() !== "all") {
+      rows = rows.filter(
+        (p) => p.stockStatus.toLowerCase() === status.toLowerCase(),
+      );
+    }
+    if (warehouse && warehouse.toLowerCase() !== "all") {
+      rows = rows.filter(
+        (p) => p.warehouse.toLowerCase() === warehouse.toLowerCase(),
+      );
+    }
+    if (category && category.toLowerCase() !== "all") {
+      rows = rows.filter(
+        (p) => p.category.toLowerCase() === category.toLowerCase(),
+      );
+    }
     if (aiFilter && aiFilter.toLowerCase() !== "all") {
       if (aiFilter === "reorder") {
-        match.$expr = { $lte: ["$stockQty", "$reorderPoint"] };
+        rows = rows.filter((p) => (p.stockQty || 0) <= (p.reorderPoint || 0));
       } else if (aiFilter === "excess") {
-        match.stockStatus = "Overstock";
+        rows = rows.filter((p) => p.stockStatus === "Overstock");
       } else if (aiFilter === "dead") {
-        match.daysLeft = { $gt: 90 };
-        match.stockQty = { $gt: 0 };
+        rows = rows.filter((p) => (p.daysLeft || 0) > 90 && (p.stockQty || 0) > 0);
       }
     }
-
     if (search) {
-      const escaped = search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      const searchOr = [
-        { sku: { $regex: escaped, $options: "i" } },
-        { name: { $regex: escaped, $options: "i" } },
-        { category: { $regex: escaped, $options: "i" } },
-        { binLocation: { $regex: escaped, $options: "i" } },
-        { barcode: { $regex: escaped, $options: "i" } },
-        { serialNo: { $regex: escaped, $options: "i" } },
-        { batchCode: { $regex: escaped, $options: "i" } },
-      ];
-      if (match.$expr) {
-        match.$and = [{ $expr: match.$expr }, { $or: searchOr }];
-        delete match.$expr;
-      } else {
-        match.$or = searchOr;
-      }
+      const q = search.toLowerCase();
+      rows = rows.filter(
+        (p) =>
+          p.sku.toLowerCase().includes(q) ||
+          p.name.toLowerCase().includes(q) ||
+          p.category.toLowerCase().includes(q) ||
+          (p.binLocation || "").toLowerCase().includes(q) ||
+          (p.barcode || "").toLowerCase().includes(q),
+      );
     }
 
-    const [data, total] = await Promise.all([
-      InvMgmtProduct.find(match)
-        .sort({ sku: 1 })
-        .skip(skip)
-        .limit(limitNumber)
-        .lean(),
-      InvMgmtProduct.countDocuments(match),
-    ]);
+    rows.sort((a, b) => a.sku.localeCompare(b.sku));
+    const total = rows.length;
+    const skip = (pageNumber - 1) * limitNumber;
+    const pageRows = rows.slice(skip, skip + limitNumber);
+
+    const warehouses = Array.from(
+      new Set(rows.map((p) => p.warehouse).filter(Boolean)),
+    ).sort();
+    const categories = Array.from(
+      new Set(rows.map((p) => p.category).filter(Boolean)),
+    ).sort();
 
     res.json({
       success: true,
-      data: data.map(mapProduct),
+      data: pageRows.map(mapProduct),
       pagination: {
         page: pageNumber,
         limit: limitNumber,
@@ -540,15 +683,17 @@ export const getInventoryManagementProducts = async (
         totalPages: Math.ceil(total / limitNumber) || 1,
       },
       filters: {
-        warehouses: [...INV_WAREHOUSES],
-        categories: [
-          "Mobility Scooters",
-          "Batteries",
-          "Parts",
-          "Accessories",
-          "Chargers",
-          "Covers",
-        ],
+        warehouses: warehouses.length ? warehouses : [...INV_WAREHOUSES],
+        categories: categories.length
+          ? categories
+          : [
+              "Mobility Scooters",
+              "Batteries",
+              "Parts",
+              "Accessories",
+              "Chargers",
+              "Covers",
+            ],
         statuses: INV_STOCK_STATUSES,
         aiFilters: ["reorder", "excess", "dead"],
       },

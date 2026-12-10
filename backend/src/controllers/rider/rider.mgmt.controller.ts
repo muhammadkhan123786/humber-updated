@@ -5,6 +5,8 @@ import {
   RiderMgmtDelivery,
   RiderMgmtOps,
 } from "../../models/rider/rider.mgmt.delivery.models";
+import { Riders } from "../../models/rider/rider.models";
+import { SalesMgmtOrder } from "../../models/sales-models/sales.mgmt.order.models";
 
 const percentage = (current: number, last: number) => {
   if (last === 0) return current === 0 ? 0 : 100;
@@ -87,6 +89,111 @@ function normalizeLiveStatus(input: string): string | null {
   );
 }
 
+function mapRiderStatusToLive(status: string | undefined): string {
+  const s = String(status || "").toUpperCase();
+  if (s === "ACTIVE" || s === "APPROVED") return "Available";
+  if (s === "PENDING") return "Break";
+  if (s === "IN-ACTIVE" || s === "TERMINATED" || s === "REJECTED")
+    return "Offline";
+  return "Available";
+}
+
+function zoneFromRider(r: any): string {
+  const city =
+    r?.zones?.[0]?.cityName ||
+    r?.addressId?.cityId?.cityName ||
+    r?.addressId?.cityId?.name ||
+    "";
+  const key = String(city).toLowerCase();
+  if (key.includes("north")) return "North";
+  if (key.includes("south")) return "South";
+  if (key.includes("east")) return "East";
+  if (key.includes("west")) return "West";
+  return "Central";
+}
+
+/** Prefer ops collection; if empty, build from live Riders (+ GPS fields if present). */
+async function loadRiderOpsRows(): Promise<any[]> {
+  const ops = await RiderMgmtOps.find({ isDeleted: false })
+    .sort({ riderAutoId: 1 })
+    .lean();
+  if (ops.length) return ops;
+
+  const riders = await Riders.find({ isDeleted: false })
+    .populate("personId", "firstName lastName")
+    .populate({
+      path: "addressId",
+      populate: [{ path: "cityId", select: "cityName name" }],
+    })
+    .populate({ path: "zones", select: "cityName name" })
+    .lean();
+
+  return riders.map((r: any) => {
+    const person = r.personId || {};
+    const name =
+      [person.firstName, person.lastName].filter(Boolean).join(" ").trim() ||
+      r.riderAutoId ||
+      "Rider";
+    return {
+      _id: r._id,
+      riderAutoId: r.riderAutoId || String(r._id).slice(-8),
+      riderName: name,
+      phone: r.phoneNumber || "",
+      zone: zoneFromRider(r),
+      liveStatus: mapRiderStatusToLive(r.riderStatus),
+      ordersToday: 0,
+      inTransit: 0,
+      onTimePct: 0,
+      avgEtaMinutes: 0,
+      currentLocation: null,
+      lastLatitude: r.lastLatitude ?? null,
+      lastLongitude: r.lastLongitude ?? null,
+      lastAccuracyMeters: r.lastAccuracyMeters ?? null,
+      lastLocationAt: r.lastLocationAt ?? null,
+      lastLocationSource: r.lastLocationSource ?? null,
+      nextStopTime: null,
+      aiRiskLabel: "Low",
+      rating: Number(r.rating || 0),
+      scheduleBlocks: [],
+      createdAt: r.createdAt,
+      isActive: r.riderStatus === "ACTIVE" || r.riderStatus === "APPROVED",
+      isDeleted: false,
+    };
+  });
+}
+
+/** Prefer delivery collection; if empty, map sales orders that have a driver. */
+async function loadDeliveryRows(): Promise<any[]> {
+  const deliveries = await RiderMgmtDelivery.find({ isDeleted: false }).lean();
+  if (deliveries.length) return deliveries;
+
+  const orders = await SalesMgmtOrder.find({
+    isDeleted: false,
+    driverName: { $exists: true, $nin: [null, ""] },
+  }).lean();
+
+  return orders.map((o: any) => ({
+    _id: o._id,
+    orderNumber: o.orderNumber,
+    orderDate: o.orderDate,
+    customerName: o.customerName,
+    riderAutoId: "",
+    riderName: o.driverName,
+    zone: "Central",
+    status:
+      o.fulfillmentStatus === "Delivered"
+        ? "Delivered"
+        : o.fulfillmentStatus === "Shipped"
+          ? "InTransit"
+          : o.fulfillmentStatus === "Returned"
+            ? "NotDelivered"
+            : "Assigned",
+    etaMinutes: 30,
+    aiRiskLabel: o.aiRiskLabel || "Low",
+    isDeleted: false,
+  }));
+}
+
 export const getRiderManagementSummary = async (
   _req: Request,
   res: Response,
@@ -103,8 +210,8 @@ export const getRiderManagementSummary = async (
     const tomorrowStart = todayEnd;
 
     const [deliveries, ops] = await Promise.all([
-      RiderMgmtDelivery.find({ isDeleted: false }).lean(),
-      RiderMgmtOps.find({ isDeleted: false }).sort({ riderAutoId: 1 }).lean(),
+      loadDeliveryRows(),
+      loadRiderOpsRows(),
     ]);
 
     const inRange = (d: Date, start: Date, end: Date) => d >= start && d < end;
@@ -586,29 +693,38 @@ export const getRiderManagementRiders = async (req: Request, res: Response) => {
     const limitNumber = Math.min(100, Math.max(1, parseInt(limit, 10) || 10));
     const skip = (pageNumber - 1) * limitNumber;
 
-    const match: any = { isDeleted: false };
+    let rows = await loadRiderOpsRows();
+
     if (status && status.toLowerCase() !== "all") {
       const normalized = normalizeLiveStatus(status);
-      if (normalized) match.liveStatus = normalized;
+      if (normalized) {
+        rows = rows.filter((o) => o.liveStatus === normalized);
+      }
     }
     if (search) {
-      const escaped = search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      match.$or = [
-        { riderAutoId: { $regex: escaped, $options: "i" } },
-        { riderName: { $regex: escaped, $options: "i" } },
-        { phone: { $regex: escaped, $options: "i" } },
-        { zone: { $regex: escaped, $options: "i" } },
-      ];
+      const q = search.toLowerCase();
+      rows = rows.filter(
+        (o) =>
+          String(o.riderAutoId || "")
+            .toLowerCase()
+            .includes(q) ||
+          String(o.riderName || "")
+            .toLowerCase()
+            .includes(q) ||
+          String(o.phone || "")
+            .toLowerCase()
+            .includes(q) ||
+          String(o.zone || "")
+            .toLowerCase()
+            .includes(q),
+      );
     }
 
-    const [data, total] = await Promise.all([
-      RiderMgmtOps.find(match)
-        .sort({ riderAutoId: 1 })
-        .skip(skip)
-        .limit(limitNumber)
-        .lean(),
-      RiderMgmtOps.countDocuments(match),
-    ]);
+    rows.sort((a, b) =>
+      String(a.riderAutoId || "").localeCompare(String(b.riderAutoId || "")),
+    );
+    const total = rows.length;
+    const data = rows.slice(skip, skip + limitNumber);
 
     res.json({
       success: true,
