@@ -10,7 +10,8 @@ import { mapUploadedFilesToBody } from "../../middleware/mapUploadedFiles";
 import { generateRiderCode } from "../../utils/generate.AutoCode.Counter";
 import { getAllRiders, getAvailableDrivers } from "../../controllers/rider/rider.statistics.controller";
 import { Types } from "mongoose";
-import { ActivityStatus } from "../../schemas/technician-activities-records/technician.activities.records.schema";
+import { parseNestedFormData } from "../../middleware/parseFormDataJson";
+import { normalizeArrays } from "../../middleware/normalizeArrays";
 
 const riderUploads = createUploader([
   {
@@ -89,14 +90,14 @@ riderRouter.put('/update-status',async (req: Request, res: Response) => {
     }
 
     // ✅ Validate status
-    if (!status || !RIDER_STATUS.includes(status)) {
+    if (!status || !(RIDER_STATUS as readonly string[]).includes(status)) {
       return res.status(400).json({ success: false, message: "Invalid status" });
     }
 
     // ✅ Update rider status
     const updatedRider = await Riders.findByIdAndUpdate(
       riderId,
-      { riderStatus: status as ActivityStatus },
+      { riderStatus: status },
       { new: true }
     );
 
@@ -131,30 +132,26 @@ riderRouter.post(
     "motCertificatePic",
     "utilityBillPic",
   ]),
+  parseNestedFormData,
+  normalizeArrays(["availbilitiesIds", "zones"]),
   (req: Request, res: Response, next: NextFunction) => {
+    // Ensure Driver role for rider accounts created via this route
+    req.body.role = req.body.role || "Driver";
     console.log(
-      "📥 [POST /riders] Request body after multer:",
+      "📥 [POST /riders] Request body after parse:",
       JSON.stringify(req.body, null, 2),
     );
-    console.log("📥 [POST /riders] Request files:", req.files);
     next();
   },
   riderProfileMiddleware,
   async (req: Request, res: Response, next: NextFunction) => {
-    const riderCode = await generateRiderCode();
-    req.body.riderAutoId = riderCode;
-    console.log(
-      "📥 [POST /riders] After adding riderAutoId:",
-      req.body.riderAutoId,
-    );
-    next();
-  },
-  (req: Request, res: Response, next: NextFunction) => {
-    console.log(
-      "📥 [POST /riders] Before controller - final body:",
-      JSON.stringify(req.body, null, 2),
-    );
-    next();
+    try {
+      const riderCode = await generateRiderCode();
+      req.body.riderAutoId = riderCode;
+      next();
+    } catch (err) {
+      next(err);
+    }
   },
   riderController.create,
 );
@@ -171,6 +168,8 @@ riderRouter.put(
     "motCertificatePic",
     "utilityBillPic",
   ]),
+  parseNestedFormData,
+  normalizeArrays(["availbilitiesIds", "zones"]),
   riderProfileMiddleware,
   riderController.update,
 );

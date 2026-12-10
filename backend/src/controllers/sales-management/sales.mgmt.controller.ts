@@ -402,6 +402,109 @@ export const getSalesManagementOrders = async (req: Request, res: Response) => {
   }
 };
 
+export const createSalesManagementOrder = async (req: Request, res: Response) => {
+  try {
+    const body = req.body || {};
+    const items = Array.isArray(body.items) ? body.items : [];
+    if (!body.customerName || !body.customerEmail) {
+      return res.status(400).json({
+        success: false,
+        message: "Customer name and email are required",
+      });
+    }
+    if (!items.length) {
+      return res.status(400).json({
+        success: false,
+        message: "At least one order item is required",
+      });
+    }
+
+    const source = ["ebay", "amazon", "website", "store"].includes(body.source)
+      ? body.source
+      : "website";
+    const paymentStatus = [
+      "Paid",
+      "Pending",
+      "Failed",
+      "Refunded",
+    ].includes(body.paymentStatus)
+      ? body.paymentStatus
+      : "Pending";
+    const fulfillmentStatus = [
+      "Pending",
+      "Processing",
+      "Packed",
+      "Shipped",
+      "Delivered",
+      "Returned",
+    ].includes(body.fulfillmentStatus)
+      ? body.fulfillmentStatus
+      : "Pending";
+
+    const normalizedItems = items.map((i: any) => ({
+      name: String(i.name || "Item"),
+      quantity: Math.max(1, Number(i.quantity) || 1),
+      price: Math.max(0, Number(i.price) || 0),
+    }));
+    const itemsCount = normalizedItems.reduce(
+      (s: number, i: any) => s + i.quantity,
+      0,
+    );
+    const totalAmount = money(
+      normalizedItems.reduce(
+        (s: number, i: any) => s + i.quantity * i.price,
+        0,
+      ),
+    );
+
+    const orderNumber =
+      body.orderNumber ||
+      `ORD-${new Date().getFullYear()}-${String(Date.now()).slice(-6)}`;
+
+    const created = await SalesMgmtOrder.create({
+      orderNumber,
+      orderDate: body.orderDate ? new Date(body.orderDate) : new Date(),
+      source,
+      customerName: String(body.customerName).trim(),
+      customerEmail: String(body.customerEmail).trim(),
+      customerPhone: String(body.customerPhone || "").trim(),
+      addressLine1: String(body.addressLine1 || body.shippingAddress?.line1 || "").trim() || "Address pending",
+      addressLine2: String(body.addressLine2 || body.shippingAddress?.line2 || "").trim() || undefined,
+      city: String(body.city || body.shippingAddress?.city || "").trim() || "Unknown",
+      postcode: String(body.postcode || body.shippingAddress?.postcode || "").trim() || "N/A",
+      country: String(body.country || body.shippingAddress?.country || "United Kingdom"),
+      items: normalizedItems,
+      itemsCount,
+      totalAmount,
+      paymentStatus,
+      fulfillmentStatus,
+      driverName: body.driverName || body.driver || undefined,
+      trackingNumber: body.trackingNumber || undefined,
+      aiRiskScore: Number(body.aiRiskScore) || 0,
+      aiRiskLabel: body.aiRiskLabel || "Low",
+      isActive: true,
+      isDeleted: false,
+    });
+
+    return res.status(201).json({
+      success: true,
+      data: mapOrder(created.toObject ? created.toObject() : created),
+    });
+  } catch (error: any) {
+    console.error(error);
+    if (error?.code === 11000) {
+      return res.status(409).json({
+        success: false,
+        message: "Order number already exists",
+      });
+    }
+    return res.status(500).json({
+      success: false,
+      message: "Failed to create sales order",
+    });
+  }
+};
+
 export const updateSalesManagementOrder = async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
